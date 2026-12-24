@@ -26,7 +26,9 @@ In any Claude Code session, run:
 /export
 ```
 
-That writes a `.md` file to your working directory. Drag it into obsession or click to pick it.
+That saves the conversation to a file in your working directory. Drag it into obsession or click to pick it.
+
+**Want the commands and their output in it?** `/export` saves what your terminal would show. The fullscreen renderer folds most tool calls into one line ("Ran 3 shell commands"), and no viewer can unfold what was never written. Run `/tui default` before `/export` to keep each command with the start of its output.
 
 **Want a local copy?** Download the latest release from the [releases page](https://github.com/specious/obsession/releases/latest) — it's a single self-contained HTML file. Save it anywhere and open it in your browser. No installation, no internet connection required.
 
@@ -56,9 +58,9 @@ Sizes are base overhead + your session content on top.
 
 | Format | Base size | What you get |
 |---|---|---|
-| **Full-featured** | ~85 KB + content | A copy of this app with the session baked in — every recipient can re-export it |
-| **Dynamic HTML** | ~20 KB + content | Rendered session with all 17 themes switchable |
-| **Static HTML** | ~13 KB + content | Current theme only, zero JavaScript |
+| **Full-featured** | ~125 KB + content | A copy of this app with the session baked in — every recipient can re-export it |
+| **Dynamic HTML** | ~50 KB + content | Rendered session with all 17 themes switchable |
+| **Static HTML** | ~33 KB + content | Current theme only, zero JavaScript |
 
 ## Run locally
 
@@ -72,6 +74,8 @@ bun dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173).
+
+Run the tests with `bun test`.
 
 > **Note:** Full-featured export is disabled in the dev server. The Vite dev server serves un-bundled modules — there's no single JS file to inline. To test full-featured export, use the production build: `bun run build && bun run preview` (served at http://localhost:4173).
 
@@ -103,9 +107,21 @@ on:
 
 ## Parsing and rendering
 
-The `/export` format is a lossy transformation — escaped characters, broken code lines, stripped formatting. obsession works hard to reconstruct a clean result.
+`/export` saves a picture of an 80 column terminal: markdown markers are gone, long lines are cut, and runs of tool calls may be folded away. obsession puts back what can be put back. Claude Code wraps lines in a predictable way, so most breaks can be told apart from the ones you or Claude typed. What cannot be recovered: bold, headings, inline code in replies, code fences (code is shown as written, without a box), and anything the export left out, which is marked where it was cut.
 
-But this is genuinely non-trivial. While some problems in the format are fully recoverable; others are structural limits of the way it works. The goal is to keep improving the parser to the degree that is possible.
+It reads exports from **Claude Code 2.0 up to the current version**, from either renderer. The format changes between releases, so the parser is checked against the real thing:
+
+```sh
+bun test                      # real exports of made-up sessions, six versions
+bun run fixtures              # export those sessions again with your claude
+```
+
+To check it against your own sessions, export them headlessly and compare each with what its session file says was typed and said. Nothing is sent anywhere, and `corpus/` stays out of git:
+
+```sh
+scripts/export-session.js --out-dir corpus ~/.claude/projects/*/*.jsonl
+scripts/verify-corpus.js
+```
 
 There could also be accidental unintended discrepancies between the different export types with and without the "compact" setting.
 
