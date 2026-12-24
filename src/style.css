@@ -648,6 +648,8 @@ html, body {
 .tool-header {
   color: var(--tool-accent);
   font-weight: 500;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .tool-name {
@@ -754,10 +756,117 @@ html, body {
   color: var(--context-fg);
 }
 
-.diff-line.raw .diff-line-content,
-.diff-line.wrap .diff-line-content {
+.diff-line.gap {
+  padding: 0 8px;
   color: var(--fg-3);
+  user-select: none;
+}
+
+/* -------------------------------------------------------------------------
+   Printed output, and what an export leaves out of it
+   -------------------------------------------------------------------------*/
+
+.tool-output {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre;
+  overflow-x: auto;
+  color: var(--fg-2);
+  padding-left: 10px;
+  border-left: 2px solid color-mix(in srgb, var(--result-accent) 45%, transparent);
+}
+
+.tool-result-more {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--fg-3);
+}
+
+/* -------------------------------------------------------------------------
+   Folded tool runs and progress notes
+   -------------------------------------------------------------------------*/
+
+/* Both are asides to the replies around them, so they sit closer and quieter. */
+.assistant-block.block-activity {
+  padding: 6px 0;
+}
+
+.block-activity .turn-icon,
+.block-summary .turn-icon {
+  color: var(--fg-3);
+}
+
+.activity-summary {
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.block-summary .block-text-body {
+  color: var(--fg-2);
   font-style: italic;
+}
+
+.block-text-body:first-child {
+  margin-top: 0;
+}
+
+/* -------------------------------------------------------------------------
+   Tables and quotes inside replies
+   -------------------------------------------------------------------------*/
+
+.text-table,
+.text-quote {
+  margin: 10px 0;
+}
+
+.block-text-body > :first-child,
+.user-content > :first-child {
+  margin-top: 0;
+}
+
+.block-text-body > :last-child,
+.user-content > :last-child {
+  margin-bottom: 0;
+}
+
+/* Prose beside a block takes its own line. */
+.block-text-body > .inline-prose,
+.user-content > .inline-prose {
+  display: block;
+}
+
+.text-table {
+  font-family: var(--font-mono);
+  white-space: pre;
+  overflow-x: auto;
+  /* Box drawing only joins up without space between the lines. */
+  line-height: 1.25;
+}
+
+.text-quote {
+  padding-left: 12px;
+  border-left: 3px solid var(--border-2);
+  color: var(--fg-2);
+}
+
+/* -------------------------------------------------------------------------
+   Shell commands and notices
+   -------------------------------------------------------------------------*/
+
+.turn-shell .user-content {
+  color: var(--tool-accent);
+}
+
+.turn-notice {
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--fg-3);
+}
+
+.turn-recap {
+  font-style: italic;
+  color: var(--fg-2);
 }
 
 /* -------------------------------------------------------------------------

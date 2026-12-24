@@ -19,13 +19,14 @@
 // it inlines the production SolidJS bundle, which re-renders everything from embedded
 // session JSON using the same Block.jsx components as the live SPA.
 //
-// Pure parsing helpers shared by both rendering paths live here and are imported by Block.jsx:
-//   escapeHtml, renderInline, splitFencedBlocks, parseToolHeader
+// Helpers shared with Block.jsx live here (escapeHtml, renderInline, TURN_ICONS)
+// and in text.js (segmentText).
 //
 // CSS is imported via ?raw so it is always available as a string regardless of
 // whether we are running under the Vite dev server or the production build.
 
 import rawCSS from './style.css?raw'
+import { segmentText } from './text.js'
 import { THEMES, THEME_KEYS, themeToCSS, allThemesToCSS } from './themes.js'
 import pkg from '../package.json'
 
@@ -103,48 +104,15 @@ export function renderInline(text) {
   return escapeHtml(text).replace(/`([^`]+)`/g, '<code>$1</code>')
 }
 
-// Splits text into alternating prose/fenced segments, tracking fence depth so
-// that a nested ```lang inside an outer fence is treated as content, not a
-// fence boundary. Outer fence markers are stripped; inner ones are preserved.
-export function splitFencedBlocks(text) {
-  const lines = text.split('\n')
-  const segments = []
-  let depth = 0
-  let current = []
-
-  const flush = (fenced) => {
-    if (current.length > 0) segments.push({ fenced, content: current.join('\n') })
-    current = []
-  }
-
-  for (const line of lines) {
-    if (/^```/.test(line)) {
-      if (/^```\w/.test(line)) {
-        // ```lang — always an opening fence.
-        if (depth === 0) flush(false)   // flush preceding prose segment
-        depth++
-        if (depth > 1) current.push(line)  // nested opener → treat as content
-      } else {
-        // bare ``` — closes the innermost open fence, or opens one at depth 0.
-        if (depth === 0)      { flush(false); depth = 1 }      // anonymous open
-        else if (depth === 1) { flush(true);  depth = 0 }      // close outermost → emit fenced segment
-        else                  { current.push(line); depth-- }  // close inner fence → keep as content
-      }
-    } else {
-      current.push(line)
-    }
-  }
-
-  flush(depth > 0)
-  return segments
-}
-
 export function renderText(text) {
-  return splitFencedBlocks(text).map(seg =>
-    seg.fenced
-      ? `<pre class="fenced-block">${escapeHtml(seg.content)}</pre>`
-      : `<span class="inline-prose">${renderInline(seg.content)}</span>`
-  ).join('')
+  return segmentText(text).map(({ type, content }) => {
+    switch (type) {
+      case 'fenced': return `<pre class="fenced-block">${escapeHtml(content)}</pre>`
+      case 'table':  return `<pre class="text-table">${escapeHtml(content)}</pre>`
+      case 'quote':  return `<blockquote class="text-quote"><span class="inline-prose">${renderInline(content)}</span></blockquote>`
+      default:       return `<span class="inline-prose">${renderInline(content)}</span>`
+    }
+  }).join('')
 }
 
 // ---------------------------------------------------------------------------
@@ -152,11 +120,11 @@ export function renderText(text) {
 // ---------------------------------------------------------------------------
 
 function renderDiffLine(line) {
+  if (line.type === 'gap') return `<div class="diff-line gap">⋯</div>`
   const num = `<span class="diff-line-num">${line.lineNum ? escapeHtml(line.lineNum) : ''}</span>`
   const prefix = line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '
-  const cls = line.type === 'raw' ? 'wrap' : line.type
   return (
-    `<div class="diff-line ${cls}">` +
+    `<div class="diff-line ${line.type}">` +
     num +
     `<span class="diff-line-content">` +
     `<span class="diff-type-char">${prefix}</span>` +
@@ -173,36 +141,52 @@ function renderDiff(lines) {
 // Block renderers
 // ---------------------------------------------------------------------------
 
-export function parseToolHeader(header) {
-  const m = header.match(/^([A-Za-z_][\w.:]*)(\(.*)?$/)
-  if (!m) return { name: header, args: '' }
-  return { name: m[1], args: m[2] || '' }
-}
+// What marks a user turn in the gutter, by what was typed.
+export const TURN_ICONS = { prompt: '❯', command: '❯', shell: '!' }
 
 function renderToolResult(result) {
+  // Output starts on the ⎿ line itself, so the two are one block of text.
+  const content = result.output
+    ? `<pre class="tool-output">${escapeHtml([result.text, ...result.output].join('\n'))}</pre>`
+    : `<div class="tool-result-label"><span>${escapeHtml(result.text)}</span></div>`
   return (
     `<div class="tool-result">` +
-    `<div class="tool-result-label"><span>${escapeHtml(result.text)}</span></div>` +
+    content +
     (result.diff ? renderDiff(result.diff) : '') +
+    (result.more ? `<div class="tool-result-more">${escapeHtml(result.more)}</div>` : '') +
     `</div>`
   )
 }
 
 function renderBlock(block) {
-  const isToolCall = block.blockType === 'tool-call'
-  const { name, args } = parseToolHeader(block.header)
+  const type = block.blockType
+  const results = block.toolResults.map(renderToolResult).join('')
+  const body = block.body ? `<div class="block-text-body">${renderText(block.body)}</div>` : ''
 
-  const header = isToolCall
-    ? `<span class="tool-name">${escapeHtml(name)}</span><span class="tool-args">${escapeHtml(args)}</span>`
-    : `<span class="block-text-header">${renderInline(block.header)}</span>`
+  const content =
+    type === 'tool-call'
+      ? `<div class="tool-header"><span class="tool-name">${escapeHtml(block.name)}</span>` +
+        `<span class="tool-args">${escapeHtml(block.args)}</span></div>${body}`
+      : type === 'activity'
+        ? `<div class="activity-summary">${escapeHtml(block.header)}</div>`
+        : body
 
   return (
-    `<div class="assistant-block block-${isToolCall ? 'tool' : 'text'}">` +
-    `<div class="turn-gutter"><span class="turn-icon${isToolCall ? ' tool-icon' : ''}">●</span></div>` +
-    `<div class="turn-body">` +
-    `<div class="${isToolCall ? 'tool-header' : ''}">${header}</div>` +
-    (block.body ? `<div class="block-text-body">${renderText(block.body)}</div>` : '') +
-    block.toolResults.map(renderToolResult).join('') +
+    `<div class="assistant-block block-${type === 'tool-call' ? 'tool' : type}">` +
+    `<div class="turn-gutter"><span class="turn-icon${type === 'tool-call' ? ' tool-icon' : ''}">●</span></div>` +
+    `<div class="turn-body">${content}${results}</div></div>`
+  )
+}
+
+function renderUser(event) {
+  const refs = event.fileRefs.length
+    ? `<div class="user-filerefs">${event.fileRefs.map(r => `<span class="user-fileref">${escapeHtml(r)}</span>`).join('')}</div>`
+    : ''
+  return (
+    `<div class="turn turn-user turn-${event.kind}">` +
+    `<div class="turn-gutter"><span class="turn-icon">${TURN_ICONS[event.kind]}</span></div>` +
+    `<div class="turn-body"><div class="user-content">${renderText(event.content)}</div>${refs}` +
+    event.results.map(renderToolResult).join('') +
     `</div></div>`
   )
 }
@@ -213,6 +197,7 @@ function renderEvent(event) {
       const m = event.meta
       const chips = [
         m.model   && `<span class="header-chip chip-model">${escapeHtml(m.model)}</span>`,
+        m.effort  && `<span class="header-chip chip-version">${escapeHtml(m.effort)} effort</span>`,
         m.plan    && `<span class="header-chip chip-plan">${escapeHtml(m.plan)}</span>`,
         m.version && `<span class="header-chip chip-version">v${escapeHtml(m.version)}</span>`,
       ].filter(Boolean).join('')
@@ -231,17 +216,8 @@ function renderEvent(event) {
         : ''
       return `<div class="block-header-meta">${brandRow}${identityRow}</div>`
     }
-    case 'user': {
-      const refs = event.fileRefs.length
-        ? `<div class="user-filerefs">${event.fileRefs.map(r => `<span class="user-fileref">${escapeHtml(r)}</span>`).join('')}</div>`
-        : ''
-      return (
-        `<div class="turn turn-user">` +
-        `<div class="turn-gutter"><span class="turn-icon">❯</span></div>` +
-        `<div class="turn-body"><div class="user-content">${renderText(event.content)}</div>${refs}</div>` +
-        `</div>`
-      )
-    }
+    case 'user':
+      return renderUser(event)
     case 'assistant':
       return `<div class="turn turn-assistant">${event.blocks.map(renderBlock).join('')}</div>`
     case 'thinking':
@@ -249,6 +225,13 @@ function renderEvent(event) {
         `<div class="turn turn-thinking">` +
         `<div class="turn-gutter"></div>` +
         `<div class="turn-body"><span class="thinking-content">✻ ${escapeHtml(event.content)}</span></div>` +
+        `</div>`
+      )
+    case 'notice':
+      return (
+        `<div class="turn turn-notice turn-${event.kind}">` +
+        `<div class="turn-gutter"><span class="turn-icon">${event.kind === 'recap' ? '※' : '∷'}</span></div>` +
+        `<div class="turn-body">${escapeHtml(event.content)}</div>` +
         `</div>`
       )
     default:

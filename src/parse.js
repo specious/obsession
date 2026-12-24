@@ -1,641 +1,591 @@
-// Parse the plain-text output of Claude Code's /export command into structured events.
+// Parse the plain-text output of Claude Code's /export command into events.
 //
-// Format overview
+// Format overview (Claude Code 2.1, 80 columns)
 //
-//   <header>  everything before the first session-event sigil (❯ ● ✻); the
-//             header's internal layout is intentionally ignored — see the
-//             cross-version compatibility note below
+//   <banner>                     version, model · plan, project path
 //
-//   ❯ user message line 1
-//     continuation (2-space indent; terminal pads ALL user lines to 80 chars)
-//   ⎿  @file reference (U+23BF then space+NBSP)
+//   ❯ prompt, first line         every line of a prompt is padded with spaces
+//     continuation               to one width
+//     ⎿  [Image #1]              attachments and command output (not padded)
 //
-//   ● assistant text or tool call header
-//     continuation body (2-space indent, NOT padded — raw content length only)
-//   ⎿  tool result label
-//      1  context line }  diff block (4+ space indent, with line numbers)
-//      2 +added line   }
-//      3 -removed line }
-//      … +N lines (ctrl+o to expand)   ← UI expand hint, not diff content
+//   ⏺ assistant text             "●" outside macOS
+//     continuation, indented 2; blank lines stay inside the block
 //
-//   ✻ Cogitated for 2m 33s  ← thinking-time indicator
+//   ⏺ Bash(command that wraps    a tool call, then its results
+//         onto a second line)
+//     ⎿  first line of output
+//        more output, indented 5
+//        … +12 lines (ctrl+o to expand)
+//
+//   ⏺ Update(path)
+//     ⎿  Added 1 line, removed 1 line
+//         12  context            line number, sign, content; long lines are
+//         13 +added              cut at the column limit and continued
+//
+//     Read 2 files, ran 3 shell commands (ctrl+o to expand)
+//                                a run of tool calls folded into one line
+//                                (the fullscreen renderer does this)
+//   ⏺ Checking X first. · summary    a note on progress
+//
+//   ✻ Cooked for 2m 3s · done 3:03 PM    end of a turn
+//   ! shell command typed by the user
+//   ∷ notice from Claude Code
+//   ※ recap: what happened while away
+//
+// 2.0 differs: prompts start with ">" and are neither padded nor indented.
 //
 // Cross-version compatibility
 //
-// The header banner has already changed once (v2.1.123 decorative ╭─╮ box →
-// v2.1.128 compact inline banner) and will likely change again. The session
-// body has remained stable because its sigils (❯ ● ✻) are load-bearing: tools
-// and users depend on them. The compatibility strategy has two layers:
+// Sigils at the start of a line are load-bearing, so blocks are told apart by
+// them and not by anything in the banner. The banner is scanned for patterns,
+// and a field that is not found is left out. A line that fits no rule is kept
+// as text rather than dropped: a session that renders oddly is recoverable, one
+// that silently loses content is not.
 //
-//   1. Sigil anchoring. The header is defined structurally as "everything before
-//      the first ❯/●/✻ line", not by any banner-specific character or layout.
-//      The sigils are semantic markers in the export language, not UI chrome,
-//      so they're a far more durable boundary than any particular box-drawing
-//      choice.
+// Line wrapping
 //
-//   2. Pattern scanning. parseHeaderMeta() matches known substrings (version
-//      string, model·plan chain, ~/path) anywhere in the header text, without
-//      assuming any column layout or line count. If a field moves, disappears,
-//      or gains new ·-separated parts, the patterns either find it or produce a
-//      missing field — which the renderer silently skips rather than crashing.
-//
-// Three core challenges (in the session body)
-//
-// 1. Hard-wrapping. The terminal wraps all text at 80 columns. User-turn
-//    lines are right-padded to exactly 80 chars; assistant lines are not.
-//    unwrapProse() re-joins lines that were split by the wrap algorithm.
-//
-// 2. Diff content. Tool diffs are themselves wrapped inside the export.
-//    parseDiffLine() decodes each line, joinDiffWraps() re-joins continuations.
-//
-// 3. Intentional structure. Some line breaks are the author's intent, not
-//    terminal artifacts — paragraph separators, list items, horizontal rules,
-//    section labels ending with ':'. These must NOT be rejoined.
+// The export is a picture of an 80 column terminal, so long lines arrive cut.
+// Claude Code wraps greedily: a word moves to the next line only when it does
+// not fit. So a break is the author's own whenever the next word would have
+// fitted, and only otherwise can it be the terminal's. See joint().
 
-// ⎿ (U+23BF) followed by its two-char separator (space + NBSP)
-const HOOK = '⎿  '
+// Widths as the terminal counts them: see width().
+const WIDE = /[\u1100-\u115F\u2E80-\u303E\u3041-\u33FF\u3400-\u4DBF\u4E00-\u9FFF\uA000-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\u{1F300}-\u{1F64F}\u{1F900}-\u{1F9FF}\u{20000}-\u{3FFFD}]|\p{Emoji_Presentation}/u
+const ZERO_WIDTH = /[\p{Mn}\p{Me}\p{Cf}]/u
 
-// Strip the ⎿ prefix from a string that starts with it (after any leading whitespace)
-function stripHook(s) {
-  const idx = s.indexOf(HOOK)
-  return idx === -1 ? s : s.slice(idx + HOOK.length)
+export function width(text) {
+  let columns = 0
+  for (const char of text) columns += ZERO_WIDTH.test(char) ? 0 : WIDE.test(char) ? 2 : 1
+  return columns
 }
 
-// ---------------------------------------------------------------------------
-// Diff line parser
-// ---------------------------------------------------------------------------
-//
-// After stripping the outer 2-space export indent, diff lines have a fixed
-// column layout:
-//
-//   <8-char gutter>  <typechar>  <file content>
-//
-// The gutter holds the line number, right-aligned with spaces. The typechar
-// is ' ' (context), '+' (added), or '-' (removed). Examples:
-//
-//   "      13 -// old content"   removed
-//   "      13 +// new content"   added
-//   "      13  // ctx content"   context (space typechar)
-//   "      13"                   blank context line (no content follows)
-//   "         -continuation"     no line number → wrapped continuation
-//
-// When the terminal wraps a diff line mid-content, the continuation line has
-// no line number — only indentation and (usually) the same typechar. The
-// exception: if the file content starts with '-' or '+', the context-space
-// marker may be dropped in the export, making the continuation look like a
-// removed/added line. joinDiffWraps() handles this mismatch.
+// Columns available to a line, its indentation included.
+const LIMIT = 80        // assistant text, tool calls and results
+const PROMPT_LIMIT = 79 // prompts keep one column of padding on the right
+const OLD_PROMPT_LIMIT = 76
+const DIFF_LIMIT = 73   // rows of a diff or file preview
 
-function parseDiffLine(line) {
-  // Normal line: <spaces><digits><space><typechar><content>
-  let m = line.match(/^(\s+)(\d+)\s([-+ ])(.*)$/)
-  if (m) {
-    const [, , lineNum, typeChar, content] = m
-    const type = typeChar === '+' ? 'added' : typeChar === '-' ? 'removed' : 'context'
-    return { type, lineNum, content }
-  }
+// A sigil is followed by a space, in some versions a non-breaking one.
+const PROMPT = /^❯([ \u00a0]|$)/
+const OLD_PROMPT = /^>([ \u00a0]|$)/
+const SHELL = /^!(?![=\]])/
+const ASSISTANT = /^[⏺●]([ \u00a0]|$)/
+const TURN_END = /^[✻✳✢✶✽✺][ \u00a0].*\bfor \d+(ms|[smhd])\b/
+const NOTICE = /^∷[ \u00a0]/
+const RECAP = /^※[ \u00a0]/
+const RESULT = /^ {2}⎿/
+// Claude Code puts a non-breaking space after the ⎿ it draws, which tells it
+// from one that was typed.
+const DRAWN_RESULT = /^ {2}⎿ ?\u00a0/
+const RESULT_PREFIX = /^ *⎿[ \u00a0]{0,2}/
+const INLINE_RESULT = /^(.*?\S) +⎿ ?\u00a0(.*)$/
+// What a keypress would show. Only ever at the end of a line Claude Code drew.
+const EXPAND_HINT = /\s*\(ctrl\+[or] to (expand|see [^)]*)\)\s*$|\s*· ctrl\+[or] to expand(?=\)\s*$)/
+const LONE_HINT = /^ *\(ctrl\+[or] to expand\)\s*$/
+// One line standing for several tool calls. The verbs are the ones known; after
+// a blank line any such line with the hint is taken as one.
+const FOLDED = /^ {2}[A-Z].*\(ctrl\+[or] to expand\)\s*$/
+const ACTIVITY = /^ {2}(Thought|Did not|No result|Searched|Searching|Read|Reading|Listed|Listing|Ran|Running|Called|Calling|Committed|Amended|Cherry-picked|Pushed|Rebased|Merged|Created|Recalled|Wrote|Updated|Saved|Fetched|Edited|Loaded|Used|Deleted|Checked|Viewed|Opened|Queried|Stopped|Launched)\b.*\(ctrl\+[or] to expand\)\s*$/
 
-  // Blank context line: digits only, no trailing content (the source line was empty)
-  m = line.match(/^(\s+)(\d+)\s*$/)
-  if (m) {
-    return { type: 'context', lineNum: m[2], content: '' }
-  }
+// With text after the marker, so that a sentence ending "… past 300." that
+// wraps before the number is not taken for a list.
+// Nested ordered lists are printed with letters and roman numerals.
+const LIST_ITEM = /^([-*+•]|\d{1,2}[.)]|[a-h]\.|[ivx]{2,4}\.) +(?=\S)/
+const BOX = /^[\u2500-\u257F]/
+const RULE = /^-{3,}\s*$/
+const TABLE_ROW = /^\|.*\|$/
+const FENCE = /^(```|~~~)/
 
-  // Continuation line: no line number, starts with a typechar.
-  // Note: the typechar may be a content character (e.g. '-' in a CSS border),
-  // not a real diff marker. joinDiffWraps() detects and corrects this.
-  m = line.match(/^(\s+)([-+])(.*)$/)
-  if (m) {
-    const [, , typeChar, content] = m
-    return { type: typeChar === '+' ? 'added' : 'removed', lineNum: null, content }
-  }
+// Tools shown as "Name(arguments)". Agent types, which can be anything, are
+// recognised by their shape instead: see toolCall().
+const TOOL = /^(Bash|BashOutput|PowerShell|Read|Write|Edit|MultiEdit|Update|Delete|Glob|Grep|Search|LS|List|WebFetch|Fetch|WebSearch|Web Search|Agent|Task\w*|Explore|Plan|Skill|ToolSearch|Monitor|NotebookEdit|NotebookRead|Edit Notebook|SendMessage|SendUserFile|Kill ?\w*|Cron\w*|PushNotification|RemoteTrigger|ScheduleWakeup|EnterPlanMode|ExitPlanMode|EnterWorktree|ExitWorktree|LSP|Workflow|AskUser\w*)\(/
+const MCP_TOOL = /^([\w.-]+ - [\w.-]+ \(MCP\))(?=\()/
+const BARE_TOOL = /^(Stop Task|(User )?([Aa]nswered|[Dd]eclined to answer)( Claude's)? questions:?|Entered plan mode|Exited plan mode|(User )?[Aa]pproved Claude's plan|Updated plan|Update Todos|\/[\w:-]+)$/
+const AGENT_LIKE = /^([\w-]+(?::[\w-]+)?)\(/
 
-  // Catch-all: indented content with no recognisable structure.
-  // Covers context-line continuations whose space typechar is absorbed into
-  // the leading \s+ and is indistinguishable from plain indentation.
-  return { type: 'wrap', lineNum: null, content: line.trim() }
-}
-
-function parseDiffBlock(lines) {
-  return lines
-    // "… +N lines (ctrl+o to expand)" lines are UI expand hints injected by
-    // the terminal, not actual diff content — drop them before parsing.
-    .filter(line => !/^\s*…/.test(line))
-    // Lines with at least 4 spaces of indent are structured diff rows.
-    // The raw fallback is a safety net; in the normal parse path all lines
-    // in diffLines have already passed the same 4-space filter, so raw is
-    // never produced (the tool-result label is captured as pendingResultText
-    // before diff accumulation begins, not passed in here).
-    .map(line =>
-      /^\s{4}/.test(line) ? parseDiffLine(line) : { type: 'raw', lineNum: null, content: line }
-    )
-}
+const indentOf = line => line.length - line.trimStart().length
+const isBlank = line => line.trim() === ''
 
 // ---------------------------------------------------------------------------
-// Diff wrap joiner
+// Unwrapping
 // ---------------------------------------------------------------------------
-//
-// The terminal also wraps diff content lines at 80 columns. parseDiffLine()
-// identifies continuation rows (lineNum === null); this function folds each
-// one back onto the preceding line, restoring the full original file content.
-//
-// Type-mismatch case: a context line whose file content starts with '-' will
-// have its continuation misclassified as `removed` (the '-' was parsed as a
-// diff typechar instead of a content character). We detect this by comparing
-// the continuation's type against the parent's type. When they differ, the
-// consumed character is prepended back before joining.
 
-function joinDiffWraps(lines) {
-  const out = []
-  for (const line of lines) {
-    const prev = out[out.length - 1]
-
-    // A line without a line number is always a continuation — either the
-    // explicit `wrap` fallback, or an added/removed continuation with a
-    // typechar marker. Joining is unconditional on the type match.
-    const isContinuation = prev && (line.type === 'wrap' || line.lineNum === null)
-
-    if (isContinuation) {
-      // If the continuation's type disagrees with its parent, the diff-typechar
-      // position was actually file content (e.g. '-' in a CSS dash border).
-      // Restore the consumed character so no byte is silently dropped.
-      const prefix = (line.type !== 'wrap' && line.type !== prev.type)
-        ? (line.type === 'added' ? '+' : line.type === 'removed' ? '-' : '')
-        : ''
-      out[out.length - 1] = { ...prev, content: prev.content + prefix + line.content }
-    } else if (!prev && line.lineNum === null) {
-      // Orphaned continuation at the very top of a diff excerpt — the parent
-      // line was scrolled out of the terminal display window. Show as context
-      // rather than whatever type parseDiffLine guessed from the content.
-      out.push({ ...line, type: 'context' })
+/**
+ * How two consecutive lines were one before the terminal cut them: joined by
+ * ' ', by '' (a word too long for the line), or not at all (null).
+ *
+ * `a` and `b` are the two lines without their block indentation; `used` is the
+ * number of columns the first one occupies on screen.
+ */
+function joint(a, b, used, { limit, indent, prose, hang, listed, hangs }) {
+  if (!a || !b) return null
+  // A shell line continued with a backslash was broken on purpose.
+  if (a.endsWith(' \\')) return null
+  const at = a.trimStart()
+  let bt = b.trimStart()
+  if (prose) {
+    if (BOX.test(at) || BOX.test(bt) || RULE.test(at) || FENCE.test(at) || FENCE.test(bt)) return null
+    if (TABLE_ROW.test(at) || TABLE_ROW.test(bt)) return null
+    if (LIST_ITEM.test(bt)) return null
+    const quoted = bt.startsWith('▎')
+    if (quoted !== at.startsWith('▎')) return null
+    if (quoted) {
+      bt = bt.slice(1).trimStart()
     } else {
-      out.push(line)
+      // A continuation is not indented, except within a list, where it lines up
+      // under the item's text or under the paragraph it continues. One space is
+      // the space that did not fit on the line before.
+      const lead = b.length - bt.length
+      if (lead > 1 && !(listed && (lead === hang || lead === indentOf(a)))) return null
+      // Where list text hangs like that, a line at the margin has left it. The
+      // item's first line looks like a numbered paragraph, which does not hang,
+      // so it is only taken to end there if it introduces something.
+      if (hangs && listed && lead === 0 && (indentOf(a) > 1 || (LIST_ITEM.test(at) && at.endsWith(':')))) return null
     }
+  }
+  const first = bt.split(' ', 1)[0]
+  if (used + 1 + width(first) <= limit) return null
+
+  const last = a.slice(a.lastIndexOf(' ') + 1)
+  const full = used + width([...first][0] ?? '') > limit
+  return full && width(last) + width(first) > limit - indent ? '' : ' '
+}
+
+/**
+ * Rejoin the wrapped lines of one block of text.
+ *
+ * `lines` are screen lines; the first starts with a two column sigil. The rest
+ * are indented by `indent`. With `prose`, lines that begin a list item, a table
+ * row and the like are never joined to the line before.
+ */
+function unwrap(lines, { limit = LIMIT, indent = 2, prose = true, hangs = false } = {}) {
+  const strip = line => line.slice(Math.min(indent, indentOf(line))).trimEnd()
+  let previous = lines[0].slice(2).trimEnd()
+  let used = width(lines[0].trimEnd())
+  let text = previous
+  let hang = 0 // indentation that continues the last list item
+  let listed = false
+
+  for (const line of lines.slice(1)) {
+    const current = strip(line)
+    const item = previous.trimStart().match(LIST_ITEM)
+    if (item) {
+      hang = indentOf(previous) + item[0].length
+      listed = true
+    }
+
+    const sep = joint(previous, current, used, { limit, indent, prose, hang, listed, hangs })
+    if (sep === null) {
+      text += '\n' + current
+    } else {
+      let rest = current.trimStart()
+      if (prose && rest.startsWith('▎')) rest = rest.slice(1).trimStart()
+      text += sep + rest
+    }
+    // A row that is exactly full sends the space after it to the next row,
+    // where it takes a column whether or not it shows.
+    const lead = indentOf(current)
+    const hidden = used >= limit && sep === ' ' && (lead === 0 || (listed && (lead === hang || lead === indentOf(previous))))
+    previous = current
+    used = width(line.trimEnd()) + (hidden ? 1 : 0)
+  }
+  return text.trimEnd()
+}
+
+// ---------------------------------------------------------------------------
+// Results: what follows a ⎿
+// ---------------------------------------------------------------------------
+
+const DIFF_LABEL = /^(Added|Removed|Updated|Wrote)\b.*\b(lines?|additions?|removals?)\b/
+const NUMBERED_ROW = /^ *(\d+)(?= |$)/
+
+/**
+ * The numbered rows under an edit (with a +/- column) or a new file (without).
+ *
+ * A row too long for the screen continues on the next one, indented to the
+ * content column and repeating the sign. Rows are cut wherever the column limit
+ * falls (2.0 cut between words), so a row that reaches the limit is joined with
+ * nothing between, and a shorter one lost a space.
+ */
+function diffRows(rows, signed) {
+  const out = []
+  const limit = Math.max(DIFF_LIMIT, ...rows.map(width))
+  let numberEnd = null // column where line numbers end, which varies by hunk
+  let used = 0
+
+  for (const row of rows) {
+    if (isBlank(row)) continue
+    if (/^ +\.\.\.\s*$/.test(row)) {
+      out.push({ type: 'gap', lineNum: null, content: '' })
+      numberEnd = null
+      continue
+    }
+    const number = row.match(NUMBERED_ROW)
+    if (number && (numberEnd === null || number[0].length === numberEnd)) {
+      numberEnd = number[0].length
+      const sign = signed ? row[numberEnd + 1] : ' '
+      out.push({
+        type: sign === '+' ? 'added' : sign === '-' ? 'removed' : 'context',
+        lineNum: number[1],
+        content: row.slice(numberEnd + (signed ? 2 : 1)).trimEnd(),
+      })
+    } else {
+      const last = out.at(-1)
+      if (!last || last.type === 'gap' || numberEnd === null) {
+        out.push({ type: 'context', lineNum: null, content: row.trim() })
+      } else {
+        const piece = row.slice(numberEnd + (signed ? 2 : 1)).trimEnd()
+        // A wide character that did not fit also leaves the row a column short.
+        const wideCut = used === limit - 1 && width([...piece][0] ?? '') === 2
+        last.content += (used >= limit || wideCut ? '' : ' ') + piece
+      }
+    }
+    used = width(row.trimEnd())
   }
   return out
 }
 
-// ---------------------------------------------------------------------------
-// Tool result builder
-// ---------------------------------------------------------------------------
+/** Where the text after a ⎿ starts, and so the indentation of what follows. */
+const textColumn = line => line.match(/^ *⎿[ \u00a0]?\u00a0?/)[0].length
 
-function makeToolResult(text, diffLines) {
-  const parsed  = parseDiffBlock(diffLines)
-  const hasDiff = parsed.some(l => l.type === 'added' || l.type === 'removed' || l.type === 'context')
+/**
+ * @param lines the ⎿ line and the lines indented under it
+ */
+function toolResult(lines) {
+  const column = textColumn(lines[0])
+  let label = lines[0].replace(RESULT_PREFIX, '').trimEnd()
+  let rest = lines.slice(1)
+  let more = null
+
+  while (rest.length && (isBlank(rest.at(-1)) || LONE_HINT.test(rest.at(-1)))) rest.pop()
+  if (/^ *… \+\d+ /.test(rest.at(-1) ?? '')) more = rest.pop().trim().replace(EXPAND_HINT, '')
+
+  let diff = null
+  if (DIFF_LABEL.test(label)) {
+    const start = rest.findIndex(line => NUMBERED_ROW.test(line) && indentOf(line) >= 5)
+    if (start !== -1) {
+      // "Wrote 120 lines to" can put its path on the following line.
+      label = [label, ...rest.slice(0, start).map(l => l.trim())].join(' ').trim()
+      diff = diffRows(rest.slice(start), !label.startsWith('Wrote'))
+      rest = []
+    }
+  }
+
   return {
     kind: 'tool-result',
-    text,
-    diff: hasDiff ? joinDiffWraps(parsed) : null,
-    raw: diffLines,
+    text: label.replace(EXPAND_HINT, ''),
+    output: rest.length ? rest.map(line => line.slice(column).trimEnd()) : null,
+    diff,
+    more,
   }
 }
 
 // ---------------------------------------------------------------------------
-// Prose unwrapper
-// ---------------------------------------------------------------------------
-//
-// The central question for every line: was this line break inserted by the
-// terminal's wrap algorithm, or did the author intend it?
-//
-// Heuristic: if the preceding line is long (≥ WRAP_THRESHOLD chars), it
-// probably hit the 80-column limit and was cut — join the next line onto it.
-// If the preceding line is short, the break was intentional — leave it alone.
-//
-// Additional guards prevent false joins:
-//
-//   isNewUnit    — lines that always open a new semantic block regardless of
-//                  the previous line's length. Covers:
-//                    ● ❯ ⎿ ✻    session sigils
-//                    > # *      blockquote / heading / bullet
-//                    - <space>  markdown list item (bare '-' would catch -shm,
-//                               --flags, and negative numbers)
-//                    N. <space> ordered list
-//                    ---        ASCII horizontal rule
-//                    U+2500–257F  any box-drawing char (tables: │ ┌ ├ └ …)
-//
-//   tail.endsWith(':')  — a line that ends with a colon typically introduces
-//                         a new section or label; the following content is a
-//                         new unit even when the line is long enough to have
-//                         been wrapped. (E.g. "Here's a summary of changes:")
-//
-// Lines accumulate in `out` with their original trailing whitespace intact;
-// trimEnd() runs only once, at the very end of this function. So a user-turn
-// line padded to 80 chars measures 80 in the tailRaw.length check below —
-// always clearing any threshold ≤ 80, even when the visible text is short.
-// Assistant lines are never padded, so the threshold must be low enough to
-// catch genuinely short-wrapped prose — 55 is the shortest wrap point observed.
-const WRAP_THRESHOLD = 55
-
-// Comment lines (// or #) inside fences are prose — the terminal wraps them
-// at word boundaries and the export can break them well before the column
-// limit when the next word is long. Use a lower threshold for those joins.
-const COMMENT_WRAP_THRESHOLD = 50
-
-// fences: when true, also unwrap inside fenced code blocks.
-// Used for user turns, where every wrap (including mid-identifier) is a
-// terminal artifact — user-turn lines are padded to 80 cols.
-function unwrapProse(text, { fences = false } = {}) {
-  const lines = text.split('\n')
-  const out   = []
-  let fenceDepth = 0
-  let lastOrigLen = 0  // pre-accumulation length of the last pushed line; zeroed after a fence join to prevent the next code line from cascading into a second join
-  let pendingBlanks = 0  // buffered blank lines inside user-turn fences
-
-  // The terminal inserts one extra blank line after every line in a user turn,
-  // including inside fenced blocks. floor(N/2) recovers the original blank count:
-  //   1 blank in export (terminal artifact, 0 original) → 0
-  //   3 blanks in export (1 original + 2 artifacts)     → 1
-  // When 0 blanks are emitted, lastOrigLen is preserved so wrap-joins still work.
-  function flushPendingBlanks() {
-    if (pendingBlanks === 0) return
-    const toEmit = Math.floor(pendingBlanks / 2)
-    for (let j = 0; j < toEmit; j++) out.push('')
-    pendingBlanks = 0
-    if (toEmit > 0) lastOrigLen = 0
-  }
-
-  for (const line of lines) {
-    if (/^```/.test(line)) {
-      // ```word → always a new fence opener (nested or top-level).
-      // bare ``` → closes the innermost open fence, or opens one if not inside any.
-      if (fenceDepth > 0 && fences) flushPendingBlanks()
-      if (/^```\w/.test(line))   fenceDepth++
-      else if (fenceDepth > 0)   fenceDepth--
-      else                       fenceDepth++
-      out.push(line); lastOrigLen = line.length; continue
-    }
-
-    // Blank lines: buffer inside fences when processing user turns (fences=true)
-    // so terminal-inserted artifacts can be halved on flush. Preserve immediately
-    // everywhere else — they are paragraph separators.
-    if (line === '') {
-      if (fenceDepth > 0 && fences) { pendingBlanks++; continue }
-      out.push(line); lastOrigLen = 0; continue
-    }
-
-    // Flush buffered blanks before any content line inside a fence.
-    if (fenceDepth > 0 && fences) flushPendingBlanks()
-
-    // Inside fences: skip joining unless caller opted in. When opted in, use
-    // lastOrigLen (the original pushed length, not the accumulated tail) so a
-    // join doesn't immediately cascade into the next code line.
-    if (fenceDepth > 0 && !fences) { out.push(line); lastOrigLen = line.length; continue }
-
-    // Lines that unconditionally start a new block, regardless of how long
-    // the previous line was. See the table in the block comment above.
-    // Box-drawing chars always start a new unit — even inside fences, where
-    // multi-line box frames (like shell prompts: ┌─ … └──) must not be joined.
-    const isNewUnit = (
-      /^[─-╿]/.test(line) ||
-      (fenceDepth === 0 && (
-        /^[●❯⎿✻>#*]/.test(line) ||
-        /^- /.test(line)        ||  // list item (dash + space, not -shm/--flag)
-        /^\d+\. /.test(line)    ||  // ordered list item
-        /^-+\s*$/.test(line)        // all-ASCII-dash horizontal rule (---, ----)
-      ))
-    )
-
-    const tailRaw = out[out.length - 1]  // raw stored line, trailing spaces preserved
-    const tail = tailRaw?.trimEnd()  // trimmed copy used for content/joining only
-    // For prose (outside fences), checkLen uses the raw stored length so that
-    // terminal-padded user-turn lines (80 chars) always clear the threshold.
-    // Inside fences, require BOTH the original push length AND the trimmed content
-    // length to be long: short command outputs like "$ vite" are padded to 80 cols
-    // by the terminal but have short visible content, so either signal alone would
-    // misfire. The minimum of both prevents spurious joins.
-    const checkLen = fenceDepth > 0
-      ? Math.min(lastOrigLen, tail?.length ?? 0)
-      : (tailRaw?.length ?? 0)
-    // Comment lines (// or #) inside fences are prose: always word-separated,
-    // never mid-identifier. Use the lower comment threshold and skip the
-    // mid-word guard so even short-wrapped comment tails get joined.
-    const isCommentTail = fenceDepth > 0 && /^\s*(?:\/\/|#)/.test(tail ?? '')
-    const threshold = isCommentTail ? COMMENT_WRAP_THRESHOLD : WRAP_THRESHOLD
-
-    if (!isNewUnit &&
-        tail !== undefined && tail !== '' && !/^```/.test(tail) &&
-        // A line ending with ':' introduces a new section/label; the following
-        // line is intentionally on a new line, not a wrap continuation.
-        !tail.endsWith(':') &&
-        checkLen >= threshold) {
-      // Mid-identifier terminal wrap: both sides are identifier chars inside a
-      // non-comment fenced block — the terminal cut a word in half, so rejoin
-      // without a space. Everything else (prose, comment lines, separator chars
-      // like ',' or ')') uses a space as usual.
-      const sep = (fenceDepth > 0 && !isCommentTail &&
-        /[a-zA-Z0-9_]$/.test(tail) && /^[a-zA-Z0-9_]/.test(line.trimStart()))
-        ? '' : ' '
-      out[out.length - 1] = tail + sep + line.trimStart()
-      if (fenceDepth > 0) lastOrigLen = 0  // one join per pushed code line; no cascade
-    } else {
-      out.push(line)
-      lastOrigLen = line.length
-    }
-  }
-
-  if (fences) flushPendingBlanks()
-
-  return out.map(l => l.trimEnd()).join('\n')
-}
-
-// ---------------------------------------------------------------------------
-// Main parser
+// Banner
 // ---------------------------------------------------------------------------
 
-export function parse(raw) {
-  const lines = raw.split('\n')
-  const events = []
-  let i = 0
+// "Opus 4.7 with xhigh effort · Claude Max", or "claude-sonnet-5-6 · API …"
+const MODEL = /(claude-[a-z0-9-]+|(?:Opus|Sonnet|Haiku|Fable) \d+(?:\.\d+)?(?: \([^)]*\))?)(?: with (\w+) effort)? · ([^·│\n]+?)(?: · ([^·│\n]+?))?\s*(?=│|$)/
+// The project path: alone on its line, apart from the logo and box drawing.
+const PROJECT = /^[\s│▘▝▖▗▜▛▐▌█*]*((?:~|\/)\S*)\s*(?=│|$)/
 
-  // 1. Header block: everything before the first session-event sigil (❯ ● ✻).
-  //    See "Cross-version compatibility" at the top of this file.
-  const isSessionEvent = l =>
-    (l.startsWith('❯') && (l.length === 1 || l[1] === ' ')) ||
-    l.startsWith('● ') || l === '●' ||
-    l.startsWith('✻ ')
-  const firstEventIdx = lines.findIndex(isSessionEvent)
-  if (firstEventIdx > 0) {
-    let end = firstEventIdx
-    while (end > 0 && lines[end - 1].trim() === '') end--
-    const headerLines = lines.slice(0, end)
-    if (headerLines.length > 0) {
-      events.push({ type: 'header', lines: headerLines, meta: parseHeaderMeta(headerLines) })
-    }
-    i = firstEventIdx
-  }
-
-  // 2. Main body: dispatch on the leading sigil of each line.
-  while (i < lines.length) {
-    const line = lines[i]
-
-    if (line.startsWith('❯') && (line.length === 1 || line[1] === ' ')) {
-      i = parseUserTurn(lines, i, events)
-    } else if (line.startsWith('● ') || line === '●') {
-      i = parseAssistantTurn(lines, i, events)
-    } else if (line.startsWith('✻ ')) {
-      events.push({ type: 'thinking', content: line.slice(2).trim() })
-      i++
-      while (i < lines.length && lines[i].trim() === '') i++
-    } else {
-      i++
-    }
-  }
-
-  return events
-}
-
-// ---------------------------------------------------------------------------
-// Header metadata extraction
-// ---------------------------------------------------------------------------
-//
-// Each pattern targets a specific substring, not a line/column position, so
-// the results are independent of banner layout. Unknown fields produce a
-// missing meta key; the renderer skips missing keys rather than breaking.
-//
-// Patterns and their stability assumptions:
-//   version  "Claude Code vN.N.N"  — version string format
-//   model    "Word N.N"            — model identifier before the first ·
-//   plan     first · segment       — plan name; may be absent in future formats
-//   user     "Welcome back Name!"  — old box format; or second · segment when
-//                                    present (3-part model line, old format)
-//   project  "~/path"              — tilde-relative project path
-
-function parseHeaderMeta(lines) {
-  const text = lines.join('\n')
+/**
+ * Scans for known shapes anywhere in the banner, assuming no layout. A field
+ * that is not found is left out, and the renderers skip missing fields.
+ */
+function headerMeta(lines) {
   const meta = {}
-
-  const welcome = text.match(/Welcome (?:back )?([^!│\n]+)!/)
-  if (welcome) meta.user = welcome[1].trim()
-
-  const modelMatch = text.match(/([A-Za-z]+ \d+\.\d+)((?:\s*·\s*[^·│\n]+)+)/m)
-  if (modelMatch) {
-    meta.model = modelMatch[1].trim()
-    const parts = modelMatch[2].split('·').map(s => s.trim()).filter(Boolean)
-    if (parts[0]) meta.plan = parts[0]
-    if (parts[1] && !meta.user) meta.user = parts[1]
-  }
-
-  const project = text.match(/~\/[^\s│╰╭\n]+/)
-  if (project) meta.project = project[0].trim()
+  const text = lines.join('\n')
 
   const version = text.match(/Claude Code v(\d+\.\d+\.\d+)/)
   if (version) meta.version = version[1]
 
+  const welcome = text.match(/Welcome(?: back)? (?!back!)([^!│\n]+)!/)
+  if (welcome) meta.user = welcome[1].trim()
+
+  for (const line of lines) {
+    const model = !meta.model && line.match(MODEL)
+    if (model) {
+      meta.model = model[1]
+      if (model[2]) meta.effort = model[2]
+      meta.plan = model[3].trim()
+      if (model[4] && !meta.user) meta.user = model[4].trim()
+    }
+    const project = !meta.project && line.match(PROJECT)
+    if (project) meta.project = project[1]
+  }
   return meta
 }
 
 // ---------------------------------------------------------------------------
-// User turn parser
+// Session body
 // ---------------------------------------------------------------------------
-//
-// A user turn starts with ❯ and continues for all subsequent lines that are
-// either 2-space indented or blank (blank only if the next non-blank line is
-// also 2-space indented — that is, blank lines are paragraph separators
-// WITHIN the turn, not turn terminators).
-//
-// Terminal detail: the terminal pads every user-turn line (including blank
-// paragraphs) with trailing spaces to exactly 80 chars. A "blank" line looks
-// like "                                                                      "
-// (80 spaces), not "". We use line.trim() === '' to detect both forms.
-//
-// The ⎿ file-reference lines (near column 0 after stripping indent) are split
-// out from prose and stored separately.
 
-function parseUserTurn(lines, i, events) {
-  const first = lines[i]
-  const contentLines = [first.length > 1 ? first.slice(2) : '']
-  i++
-
-  while (i < lines.length) {
-    const line = lines[i]
-
-    if (line.trim() === '') {
-      // A blank (or all-spaces-padded) line ends the turn only if the next
-      // non-blank line is not 2-space indented — i.e. belongs to a different
-      // event. If it IS indented, this blank is an in-paragraph separator.
-      const next = lines[i + 1]
-      if (!next || !next.startsWith('  ')) break
-      contentLines.push('')
-      i++
-      continue
-    }
-
-    if (line.startsWith('  ')) {
-      contentLines.push(line.slice(2))
-      i++
-    } else {
-      break
-    }
+class Parser {
+  constructor(lines) {
+    this.lines = lines
+    this.events = []
+    const banner = lines.slice(0, 40).join('\n')
+    const version = banner.match(/Claude Code v(\d+\.\d+)\./)?.[1]
+    this.old = version
+      ? /^(1\.|2\.0$)/.test(version)
+      : !lines.some(l => PROMPT.test(l)) && lines.some(l => OLD_PROMPT.test(l))
+    this.prompt = this.old ? OLD_PROMPT : PROMPT
+    // Since 2.1.275 wrapped list items are indented to line up under their text.
+    const [major, minor, patch] = (banner.match(/Claude Code v(\d+)\.(\d+)\.(\d+)/)?.slice(1) ?? []).map(Number)
+    this.hangs = major > 2 || (major === 2 && (minor > 1 || (minor === 1 && patch >= 275)))
   }
 
-  // Separate ⎿ file references from body text.
-  // After stripping the 2-space export indent, a reference line starts with
-  // HOOK at column 0; < 4 gives a small tolerance for any unusual leading
-  // whitespace while still excluding HOOK sequences inside prose.
-  const fileRefs = []
-  const bodyLines = []
-  for (const l of contentLines) {
-    // UI expand hints like "Read 1 file (ctrl+o to expand)" are terminal
-    // annotations, not part of the user's message.
-    if (/\(ctrl\+o to expand\)\s*$/.test(l)) continue
-    if (l.includes(HOOK) && l.indexOf(HOOK) < 4) {
-      fileRefs.push(stripHook(l))
-    } else {
-      bodyLines.push(l)
-    }
+  /** Whether a line carries the mark of something Claude Code drew. */
+  sigil(i) {
+    const line = this.lines[i]
+    return this.prompt.test(line) || ASSISTANT.test(line) || TURN_END.test(line) ||
+      NOTICE.test(line) || RECAP.test(line) || DRAWN_RESULT.test(line)
   }
 
-  events.push({
-    type: 'user',
-    content: unwrapProse(bodyLines.join('\n').trimEnd(), { fences: true }),
-    fileRefs,
-  })
+  /** The kind of block a line begins, or null for a continuation. */
+  startOf(i) {
+    const line = this.lines[i]
+    if (this.prompt.test(line)) return 'prompt'
+    if (ASSISTANT.test(line)) return 'assistant'
+    if (RESULT.test(line)) return 'result'
+    if (TURN_END.test(line)) return 'turn'
+    if (NOTICE.test(line) || RECAP.test(line)) return 'notice'
+    if (SHELL.test(line) && (i === 0 || isBlank(this.lines[i - 1]))) return 'shell'
+    if (LONE_HINT.test(line)) return 'hint'
+    // A folded tool run: a known verb, or any such line set off by a blank one.
+    if (ACTIVITY.test(line)) return 'activity'
+    if (FOLDED.test(line) && this.lines[i - 1] === '') return 'activity'
+    return null
+  }
 
-  while (i < lines.length && lines[i] === '') i++
-
-  return i
-}
-
-// ---------------------------------------------------------------------------
-// Assistant turn parser
-// ---------------------------------------------------------------------------
-//
-// An assistant turn is a sequence of one or more ● blocks, each separated
-// from the next by a blank line. Each block has:
-//
-//   ● <header text>  [⎿ inline result]    ← the ● line itself
-//     <body line 1>                        ← 2-space indented continuation
-//     <body line N>
-//   ⎿  <result label>                     ← indented hook (separate from body)
-//       NNN +added diff line              ← 4-space indented diff content
-//       NNN -removed diff line
-//
-// A block with a header matching a known tool name is a `tool-call`; all
-// others are `text`. Text blocks get prose-unwrapped header+body joined
-// together so wraps right at the boundary are correctly re-joined.
-
-function parseAssistantTurn(lines, i, events) {
-  const blocks = []
-
-  while (i < lines.length) {
-    const line = lines[i]
-    if (!(line.startsWith('● ') || line === '●')) break
-
-    // The ● line may have an inline ⎿ result on the same line:
-    //   "● Update(src/file.js)  ⎿  Added 2 lines, removed 2 lines"
-    // Split it off so the header is just the tool call or prose text.
-    let rawHeader = line.slice(2).trim()
-    const inlineHookIdx = rawHeader.indexOf(HOOK)
-    let inlineResult = null
-    if (inlineHookIdx !== -1) {
-      inlineResult = rawHeader.slice(inlineHookIdx + HOOK.length)
-      rawHeader = rawHeader.slice(0, inlineHookIdx).trimEnd()
+  /**
+   * The index after the lines that continue the block starting at `i`.
+   * Blank lines belong to the block if what follows them does.
+   */
+  extent(i, continues) {
+    let end = i + 1
+    for (let j = end; j < this.lines.length; j++) {
+      if (isBlank(this.lines[j])) continue
+      if (!continues(j, j > end)) break
+      end = j + 1
     }
+    return end
+  }
 
-    i++
+  parse() {
+    const lines = this.lines
+    let i = lines.findIndex((line, j) => {
+      const kind = this.startOf(j)
+      return kind && kind !== 'hint'
+    })
+    if (i === -1) return []
 
-    const bodyLines   = []
-    const toolResults = []
-
-    // pendingResultText / pendingDiffLines accumulate a tool result as we scan.
-    // They start populated if there was an inline result on the ● line.
-    let pendingResultText = inlineResult
-    let pendingDiffLines  = inlineResult !== null ? [] : null
+    let bannerEnd = i
+    while (bannerEnd > 0 && isBlank(lines[bannerEnd - 1])) bannerEnd--
+    if (bannerEnd > 0) {
+      const banner = lines.slice(0, bannerEnd)
+      this.events.push({ type: 'header', lines: banner, meta: headerMeta(banner) })
+    }
 
     while (i < lines.length) {
-      const curr = lines[i]
-
-      // An indented ⎿ line starts a new tool result. Flush the previous one
-      // (if any) before starting the new accumulator.
-      if (/^  ⎿/.test(curr)) {
-        if (pendingResultText !== null) {
-          toolResults.push(makeToolResult(pendingResultText, pendingDiffLines || []))
-        }
-        pendingResultText = stripHook(curr.trim())
-        pendingDiffLines  = []
-        i++
-        continue
-      }
-
-      // Deeply indented lines after a tool result are diff content rows.
-      if (pendingResultText !== null && /^\s{4}/.test(curr)) {
-        pendingDiffLines.push(curr)
-        i++
-        continue
-      }
-
-      // Blank line: decides whether we're ending this ● block or staying in it.
-      // Stay if the next non-blank line is still 2-space indented (in-block
-      // paragraph). End if the next non-blank is a ● or is absent (new turn).
-      // Strict equality (not trim): assistant lines are never space-padded by
-      // the terminal, unlike user-turn lines where blank rows are 80 spaces.
-      if (curr === '') {
-        const next = lines[i + 1]
-        if (!next || !next.startsWith('  ')) {
+      if (isBlank(lines[i])) { i++; continue }
+      switch (this.startOf(i)) {
+        case 'prompt':    i = this.readPrompt(i); break
+        case 'shell':     i = this.readShell(i); break
+        case 'assistant': i = this.readAssistant(i); break
+        case 'result':    i = this.readResult(i); break
+        case 'activity':  i = this.readActivity(i); break
+        case 'notice':    i = this.readNotice(i); break
+        case 'turn':
+          this.events.push({ type: 'thinking', content: lines[i].slice(2).trim() })
           i++
           break
-        }
-        if (pendingResultText === null) bodyLines.push('')
-        i++
-        continue
+        case 'hint':      i++; break
+        default:          i = this.readStray(i)
       }
-
-      // 2-space indented body text (not ⎿)
-      if (curr.startsWith('  ') && !/^  ⎿/.test(curr)) {
-        bodyLines.push(curr.slice(2))
-        i++
-        continue
-      }
-
-      break
     }
-
-    // Flush the last pending tool result.
-    if (pendingResultText !== null) {
-      toolResults.push(makeToolResult(pendingResultText, pendingDiffLines || []))
-    }
-
-    const blockType = classifyBlock(rawHeader)
-    let header = rawHeader
-    let body   = bodyLines.join('\n').trim()
-
-    if (blockType === 'text') {
-      // Merge header + body before unwrapping so a wrap right at the
-      // header/body boundary (a common case) is correctly rejoined.
-      const full      = body ? rawHeader + '\n' + body : rawHeader
-      const unwrapped = unwrapProse(full)
-      const cut       = unwrapped.indexOf('\n')
-      if (cut === -1) { header = unwrapped; body = '' }
-      else            { header = unwrapped.slice(0, cut); body = unwrapped.slice(cut + 1).trim() }
-    } else {
-      // Tool call bodies are prose descriptions — unwrap them, but not the
-      // header (which is a function signature that must stay intact).
-      body = unwrapProse(body)
-    }
-
-    blocks.push({ header, body, toolResults, blockType })
-
-    // Skip blank lines between ● blocks in the same assistant turn.
-    while (i < lines.length && lines[i] === '') i++
+    return this.events
   }
 
-  if (blocks.length > 0) events.push({ type: 'assistant', blocks })
+  /** The end of a prompt or shell command starting at `i`. */
+  inputEnd(i) {
+    const lines = this.lines
+    const first = lines[i]
+    // Every line of a padded prompt is as wide as the first, blank ones too,
+    // which settles exactly where it ends whatever it contains.
+    const columns = width(first)
+    if (columns >= PROMPT_LIMIT && first.endsWith(' ')) {
+      // A reply can follow with no blank line, and be just as wide.
+      let end = i + 1
+      while (end < lines.length && width(lines[end]) === columns && !this.sigil(end)) end++
+      return end
+    }
+    if (this.old) {
+      // Under a command any ⎿ is its output; a typed prompt may contain one.
+      const result = /^(!|. \/)/.test(first) ? RESULT : DRAWN_RESULT
+      return this.extent(i, (j, afterBlank) => !(afterBlank && this.startOf(j)) && !result.test(lines[j]))
+    }
+    // Not padded: an editor may have stripped trailing spaces. Go by indentation.
+    return this.extent(i, j => lines[j].startsWith('  ') && !RESULT.test(lines[j]) && this.startOf(j) !== 'activity')
+  }
 
-  while (i < lines.length && lines[i] === '') i++
+  inputText(i, end) {
+    return unwrap(this.lines.slice(i, end), {
+      limit: this.old ? OLD_PROMPT_LIMIT : PROMPT_LIMIT,
+      indent: this.old ? 0 : 2,
+    })
+  }
 
-  return i
+  readPrompt(i) {
+    const end = this.inputEnd(i)
+    const content = this.inputText(i, end)
+    this.events.push({
+      type: 'user',
+      kind: /^\/[\w:-]+(\s|$)/.test(content) ? 'command' : 'prompt',
+      content,
+      fileRefs: [],
+      results: [],
+    })
+    return end
+  }
+
+  readShell(i) {
+    const end = this.inputEnd(i)
+    // "! ls", or "!ls" from versions that did not add the space.
+    const first = '! ' + this.lines[i].slice(1).replace(/^ /, '')
+    const content = unwrap([first, ...this.lines.slice(i + 1, end)], { limit: PROMPT_LIMIT, prose: false })
+    this.events.push({ type: 'user', kind: 'shell', content, fileRefs: [], results: [] })
+    return end
+  }
+
+  /** The assistant turn being built, or a new one. */
+  turn() {
+    let event = this.events.at(-1)
+    if (event?.type !== 'assistant') {
+      event = { type: 'assistant', blocks: [] }
+      this.events.push(event)
+    }
+    return event
+  }
+
+  addBlock(block) {
+    this.turn().blocks.push({ header: '', name: '', args: '', body: '', toolResults: [], ...block })
+  }
+
+  readAssistant(i) {
+    const lines = this.lines
+    const end = this.extent(i, (j, afterBlank) => {
+      const line = lines[j]
+      if (line.startsWith('  ')) return !RESULT.test(line) && !LONE_HINT.test(line) && !ACTIVITY.test(line) && !(afterBlank && FOLDED.test(line))
+      // Some versions fail to indent the wrapped lines of their own messages.
+      return !afterBlank && !this.startOf(j)
+    })
+    const first = '  ' + lines[i].slice(2)
+    const rest = lines.slice(i + 1, end)
+
+    const block = [first, ...rest]
+    // A call and its result can share a line: "Stop Task  ⎿  …". It is the
+    // call's last line, the first unless the call itself wrapped.
+    for (let k = 0; k < block.length && (k === 0 || /^ {4}/.test(block[k])); k++) {
+      const inline = block[k].match(INLINE_RESULT)
+      const call = inline && this.toolCall([...block.slice(0, k), inline[1]], true)
+      if (!call) continue
+      this.addBlock({ ...call, toolResults: [toolResult([`  ⎿ \u00a0${inline[2]}`, ...block.slice(k + 1)])] })
+      return end
+    }
+
+    this.addBlock(this.toolCall(block, RESULT.test(lines[end] ?? '')) ?? this.textBlock(block))
+    return end
+  }
+
+  textBlock(block) {
+    let body = unwrap(block, { hangs: this.hangs })
+    const note = body.match(/\s·\ssummary$/)
+    if (note) body = body.slice(0, note.index)
+    return { blockType: note ? 'summary' : 'text', body }
+  }
+
+  toolCall(block, hasResult) {
+    const first = block[0].slice(2).trimEnd()
+    let name = first.match(TOOL)?.[1] ?? first.match(MCP_TOOL)?.[1]
+
+    // The call itself may run over several lines, all indented further than
+    // the block; anything at the block's own indentation is a note below it.
+    let end = 1
+    while (end < block.length && /^ {4}/.test(block[end])) end++
+    const call = block.slice(0, end)
+    const body = block.slice(end).map(l => l.slice(2).trimEnd()).join('\n').trim()
+
+    if (!name && BARE_TOOL.test(first) && (hasResult || body)) {
+      return { blockType: 'tool-call', header: first, name: first, body }
+    }
+
+    const cont = call.length > 1 ? Math.min(...call.slice(1).map(indentOf)) : 0
+    const header = () => unwrap(call, { limit: LIMIT, indent: cont, prose: false })
+    name ??= hasResult && header().endsWith(')') ? first.match(AGENT_LIKE)?.[1] : undefined
+    if (!name) return null
+
+    const joined = header()
+    return { blockType: 'tool-call', header: joined, name, args: joined.slice(name.length), body }
+  }
+
+  readResult(i) {
+    const column = textColumn(this.lines[i])
+    const end = this.extent(i, j => indentOf(this.lines[j]) >= column)
+    const result = toolResult(this.lines.slice(i, end))
+    const event = this.events.at(-1)
+
+    if (event?.type === 'assistant') {
+      event.blocks.at(-1).toolResults.push(result)
+    } else if (event?.type === 'user') {
+      // Files brought in with a prompt are listed under it; anything else is
+      // what a command printed, or what went wrong.
+      if (event.kind !== 'shell' && /^((Read|Listed|Referenced|Loaded)\b|\[)/.test(result.text)) {
+        const lines = this.lines.slice(i, end)
+        lines[0] = '     ' + lines[0].replace(RESULT_PREFIX, '')
+        event.fileRefs.push(unwrap(lines, { limit: LIMIT, indent: 5, prose: false }).trim().replace(/^\s+|\n\s*/g, ' '))
+      } else {
+        event.results.push(result)
+      }
+    } else {
+      const text = [result.text, ...(result.output ?? [])].join(' ').replace(/\s+/g, ' ').trim()
+      this.events.push({ type: 'notice', kind: 'notice', content: text })
+    }
+    return end
+  }
+
+  readActivity(i) {
+    this.addBlock({ blockType: 'activity', header: this.lines[i].trim().replace(EXPAND_HINT, '') })
+    return i + 1
+  }
+
+  readNotice(i) {
+    const lines = this.lines
+    const end = this.extent(i, (j, afterBlank) => !afterBlank && lines[j].startsWith('  ') && !this.startOf(j))
+    // A notice is one paragraph, wrapped at whatever width suits its kind.
+    const content = [lines[i].slice(2), ...lines.slice(i + 1, end)]
+      .map(l => l.trim()).join(' ')
+      .replace(EXPAND_HINT, '')
+    const recap = RECAP.test(lines[i])
+    this.events.push({
+      type: 'notice',
+      kind: recap ? 'recap' : 'notice',
+      content: recap ? content.replace(/^recap: /, '') : content,
+    })
+    return end
+  }
+
+  /** Lines that fit no rule are kept as text. */
+  readStray(i) {
+    const lines = this.lines
+    const end = this.extent(i, (j, afterBlank) => !afterBlank && !this.startOf(j))
+    const body = lines.slice(i, end).map(l => l.trimEnd()).join('\n')
+    this.addBlock({ blockType: 'text', body })
+    return end
+  }
 }
 
-// ---------------------------------------------------------------------------
-// Block type classifier
-// ---------------------------------------------------------------------------
-//
-// A block is a `tool-call` if its header starts with a known tool name
-// followed by '(' or '['. Everything else is treated as prose `text`.
-// The tool list must match the actual Claude Code tool names; unknown tools
-// fall through to `text` (gracefully degraded rendering).
-
-const TOOL_RE = /^(Read|Write|Edit|Bash|Update|Delete|Glob|Grep|MultiEdit|WebFetch|WebSearch|Agent|Task\w*|NotebookEdit|AskUser\w*|Skill|ToolSearch|Cron\w*|Monitor|PushNotification|RemoteTrigger|ScheduleWakeup|EnterPlanMode|ExitPlanMode|EnterWorktree|ExitWorktree|mcp__\w+)\s*[\(\[]/
-
-function classifyBlock(header) {
-  return TOOL_RE.test(header) ? 'tool-call' : 'text'
+export function parse(raw) {
+  return new Parser(raw.replace(/^\uFEFF/, '').split(/\r?\n/)).parse()
 }

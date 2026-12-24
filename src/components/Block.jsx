@@ -11,11 +11,12 @@
 // the full-featured export uses these components directly, via the inlined production
 // bundle re-rendering from embedded session JSON.
 //
-// Pure logic shared by both rendering paths — splitFencedBlocks() and parseToolHeader() —
-// is imported from render.js as their single source of truth.
+// Pure logic shared by both rendering paths is imported from where the string
+// builder gets it: segmentText() from text.js, TURN_ICONS from render.js.
 
-import { For, Show, createMemo } from 'solid-js'
-import { splitFencedBlocks, parseToolHeader } from '../render.js'
+import { For, Show, Switch, Match, createMemo } from 'solid-js'
+import { TURN_ICONS } from '../render.js'
+import { segmentText } from '../text.js'
 
 // ---------------------------------------------------------------------------
 // Inline markup renderer
@@ -45,17 +46,27 @@ function InlineText(props) {
   )
 }
 
-// Splits text on fenced code blocks (``` … ```) and renders each segment
-// appropriately: prose segments use InlineText, fenced blocks use <pre>.
+// Renders each segment of segmentText() the way it needs to be laid out.
 function RichText(props) {
-  const segments = createMemo(() => splitFencedBlocks(props.text || ''))
+  const segments = createMemo(() => segmentText(props.text || ''))
 
   return (
     <For each={segments()}>
-      {seg => seg.fenced
-        ? <pre class="fenced-block">{seg.content}</pre>
-        : <span class="inline-prose"><InlineText text={seg.content} /></span>
-      }
+      {seg => (
+        <Switch fallback={<span class="inline-prose"><InlineText text={seg.content} /></span>}>
+          <Match when={seg.type === 'fenced'}>
+            <pre class="fenced-block">{seg.content}</pre>
+          </Match>
+          <Match when={seg.type === 'table'}>
+            <pre class="text-table">{seg.content}</pre>
+          </Match>
+          <Match when={seg.type === 'quote'}>
+            <blockquote class="text-quote">
+              <span class="inline-prose"><InlineText text={seg.content} /></span>
+            </blockquote>
+          </Match>
+        </Switch>
+      )}
     </For>
   )
 }
@@ -67,13 +78,15 @@ function RichText(props) {
 function DiffLine(props) {
   const line = () => props.line
   return (
-    <div class={`diff-line ${line().type === 'raw' ? 'wrap' : line().type}`}>
-      <span class="diff-line-num">{line().lineNum || ''}</span>
-      <span class="diff-line-content">
-        <span class="diff-type-char">{line().type === 'added' ? '+' : line().type === 'removed' ? '-' : ' '}</span>
-        {line().content}
-      </span>
-    </div>
+    <Show when={line().type !== 'gap'} fallback={<div class="diff-line gap">⋯</div>}>
+      <div class={`diff-line ${line().type}`}>
+        <span class="diff-line-num">{line().lineNum || ''}</span>
+        <span class="diff-line-content">
+          <span class="diff-type-char">{line().type === 'added' ? '+' : line().type === 'removed' ? '-' : ' '}</span>
+          {line().content}
+        </span>
+      </div>
+    </Show>
   )
 }
 
@@ -91,67 +104,75 @@ function DiffBlock(props) {
 
 // ---------------------------------------------------------------------------
 // Tool result renderer
-// Shows the ⎿ result label and optional diff block below a tool call.
+// Shows the ⎿ result: a label, what was printed, a diff, and what was left out.
 // ---------------------------------------------------------------------------
 
 function ToolResult(props) {
   const result = () => props.result
   return (
     <div class="tool-result">
-      <div class="tool-result-label">
-        <span>{result().text}</span>
-      </div>
+      <Show
+        when={result().output}
+        fallback={<div class="tool-result-label"><span>{result().text}</span></div>}
+      >
+        {/* Output starts on the ⎿ line itself, so the two are one block of text. */}
+        <pre class="tool-output">{[result().text, ...result().output].join('\n')}</pre>
+      </Show>
       <Show when={result().diff}>
         <DiffBlock lines={result().diff} />
+      </Show>
+      <Show when={result().more}>
+        <div class="tool-result-more">{result().more}</div>
       </Show>
     </div>
   )
 }
 
+function ToolResults(props) {
+  return (
+    <For each={props.results}>
+      {result => <ToolResult result={result} />}
+    </For>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Assistant block renderer (single ● block)
-// A block is either a text message or a tool call, determined by blockType.
+// A text message, a progress note, a tool call, or a folded run of tool calls.
 // ---------------------------------------------------------------------------
 
 function AssistantBlock(props) {
   const block = () => props.block
-  const isToolCall = () => block().blockType === 'tool-call'
-  const tool = createMemo(() => parseToolHeader(block().header))
+  const type = () => block().blockType
+  const isToolCall = () => type() === 'tool-call'
+
+  const Body = () => (
+    <Show when={block().body}>
+      <div class="block-text-body">
+        <RichText text={block().body} />
+      </div>
+    </Show>
+  )
 
   return (
-    <div class={`assistant-block ${isToolCall() ? 'block-tool' : 'block-text'}`}>
+    <div class={`assistant-block block-${isToolCall() ? 'tool' : type()}`}>
       <div class="turn-gutter">
         <span class={`turn-icon ${isToolCall() ? 'tool-icon' : ''}`}>●</span>
       </div>
       <div class="turn-body">
-        <Show
-          when={isToolCall()}
-          fallback={
-            <>
-              <div class="block-text-header">
-                <RichText text={block().header} />
-              </div>
-              <Show when={block().body}>
-                <div class="block-text-body">
-                  <RichText text={block().body} />
-                </div>
-              </Show>
-            </>
-          }
-        >
-          <div class="tool-header">
-            <span class="tool-name">{tool().name}</span>
-            <span class="tool-args">{tool().args}</span>
-          </div>
-          <Show when={block().body}>
-            <div class="block-text-body">
-              <RichText text={block().body} />
+        <Switch fallback={<Body />}>
+          <Match when={isToolCall()}>
+            <div class="tool-header">
+              <span class="tool-name">{block().name}</span>
+              <span class="tool-args">{block().args}</span>
             </div>
-          </Show>
-        </Show>
-        <For each={block().toolResults}>
-          {result => <ToolResult result={result} />}
-        </For>
+            <Body />
+          </Match>
+          <Match when={type() === 'activity'}>
+            <div class="activity-summary">{block().header}</div>
+          </Match>
+        </Switch>
+        <ToolResults results={block().toolResults} />
       </div>
     </div>
   )
@@ -172,6 +193,9 @@ export function HeaderBlock(props) {
         <div class="header-chips">
           <Show when={meta().model}>
             <span class="header-chip chip-model">{meta().model}</span>
+          </Show>
+          <Show when={meta().effort}>
+            <span class="header-chip chip-version">{meta().effort} effort</span>
           </Show>
           <Show when={meta().plan}>
             <span class="header-chip chip-plan">{meta().plan}</span>
@@ -203,9 +227,9 @@ export function HeaderBlock(props) {
 export function UserBlock(props) {
   const event = () => props.event
   return (
-    <div class="turn turn-user">
+    <div class={`turn turn-user turn-${event().kind}`}>
       <div class="turn-gutter">
-        <span class="turn-icon">❯</span>
+        <span class="turn-icon">{TURN_ICONS[event().kind]}</span>
       </div>
       <div class="turn-body">
         <div class="user-content">
@@ -218,6 +242,7 @@ export function UserBlock(props) {
             </For>
           </div>
         </Show>
+        <ToolResults results={event().results} />
       </div>
     </div>
   )
@@ -240,6 +265,18 @@ export function ThinkingBlock(props) {
       <div class="turn-body">
         <span class="thinking-content">✻ {props.event.content}</span>
       </div>
+    </div>
+  )
+}
+
+// Something Claude Code said itself: a notice, or a recap of time spent away.
+export function NoticeBlock(props) {
+  return (
+    <div class={`turn turn-notice turn-${props.event.kind}`}>
+      <div class="turn-gutter">
+        <span class="turn-icon">{props.event.kind === 'recap' ? '※' : '∷'}</span>
+      </div>
+      <div class="turn-body">{props.event.content}</div>
     </div>
   )
 }

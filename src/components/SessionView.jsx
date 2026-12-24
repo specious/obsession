@@ -1,5 +1,5 @@
 import { For, Switch, Match } from 'solid-js'
-import { HeaderBlock, UserBlock, AssistantTurn, ThinkingBlock } from './Block.jsx'
+import { HeaderBlock, UserBlock, AssistantTurn, ThinkingBlock, NoticeBlock } from './Block.jsx'
 
 export function SessionView(props) {
   return (
@@ -19,6 +19,9 @@ export function SessionView(props) {
               </Match>
               <Match when={event.type === 'thinking'}>
                 <ThinkingBlock event={event} />
+              </Match>
+              <Match when={event.type === 'notice'}>
+                <NoticeBlock event={event} />
               </Match>
             </Switch>
           )}
