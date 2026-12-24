@@ -56,9 +56,8 @@ function minifyCSS(css) {
 function minifyHtml(html) {
   // Preserve verbatim blocks where whitespace is significant or content is
   // already minified by a dedicated minifier: <pre> (code blocks), <script>
-  // (inline JS, which may contain session JSON with meaningful whitespace),
-  // <style> (CSS already processed by minifyCSS), and inline-prose spans
-  // (white-space:pre-wrap — padding spaces in box-drawing tables are significant).
+  // (inline JS, which may contain session JSON with meaningful whitespace) and
+  // <style> (CSS already processed by minifyCSS).
   const preserved = []
   // Stash a verbatim block and return a null-byte sentinel (\x00p{i}\x00) as
   // its placeholder. Null bytes can't appear in well-formed HTML, so they
@@ -72,7 +71,6 @@ function minifyHtml(html) {
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, save)
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, save)
     .replace(/<pre\b[^>]*>[\s\S]*?<\/pre>/gi, save)
-    .replace(/<span class="inline-prose">[\s\S]*?<\/span>/g, save)
 
   result = result
     .replace(/[ \t]+/g, ' ')  // collapse horizontal whitespace
@@ -82,6 +80,12 @@ function minifyHtml(html) {
 
   return result.replace(/\x00p(\d+)\x00/g, (_, i) => preserved[parseInt(i)])
 }
+
+// The rendered session goes in here after minifying. Its whitespace is the
+// content itself (indentation in diffs, commands and replies, all shown with
+// white-space: pre), so no part of it may be collapsed.
+const SESSION_SLOT = '<!--session-->'
+const fill = (page, session) => page.replace(SESSION_SLOT, () => session)
 
 // ---------------------------------------------------------------------------
 // Inline markup: backtick code spans and fenced code blocks
@@ -459,13 +463,13 @@ export function buildStaticHtml(events, themeKey, title, { minify = false, filen
     `</div>\n` +
     `<div class="session-wrap">\n` +
     `  <div class="session">\n` +
-    renderSession(events, pkg.version) + '\n' +
+    SESSION_SLOT + '\n' +
     `  </div>\n` +
     `</div>\n` +
     `</body>\n` +
     `</html>\n`
 
-  return minify ? minifyHtml(html) : html
+  return fill(minify ? minifyHtml(html) : html, renderSession(events, pkg.version))
 }
 
 // ---------------------------------------------------------------------------
@@ -682,7 +686,7 @@ export function buildDynamicHtml(events, themeKey, title, { minify = false, file
     `</div>\n` +
     `<div class="session-wrap">\n` +
     `  <div class="session">\n` +
-    renderSession(events) + '\n' +
+    SESSION_SLOT + '\n' +
     `  </div>\n` +
     `</div>\n` +
     DYNAMIC_HELP_OVERLAY + '\n' +
@@ -690,7 +694,7 @@ export function buildDynamicHtml(events, themeKey, title, { minify = false, file
     `</body>\n` +
     `</html>\n`
 
-  return minify ? minifyHtml(html) : html
+  return fill(minify ? minifyHtml(html) : html, renderSession(events))
 }
 
 // ---------------------------------------------------------------------------
