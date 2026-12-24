@@ -1,0 +1,140 @@
+
+╭─── Claude Code v2.0.76 ──────────────────────────────────────────────────────╮
+│                                    │ Tips for getting started                │
+│            Welcome back!           │ Ask Claude to create a new app or clon… │
+│                                    │ ─────────────────────────────────────── │
+│             * ▐▛███▜▌ *            │ Recent activity                         │
+│            * ▝▜█████▛▘ *           │ No recent activity                      │
+│             *  ▘▘ ▝▝  *            │                                         │
+│                                    │                                         │
+│   Sonnet 4.5 · API Usage Billing   │                                         │
+│    /private/tmp/obsession-demo     │                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+  /model to try Opus 4.5
+
+> use every tool 
+
+⏺ First I'll look around.
+
+⏺ Bash(ls -la)
+  ⎿  total 8                                   
+     drwxr-xr-x  2 me  wheel  64 Jan  1 12:00 .
+
+⏺ Bash(echo one)
+  ⎿  one
+
+⏺ Bash(true)
+  ⎿  (No content)
+
+⏺ Then more.
+
+⏺ Bash(seq 30)
+  ⎿  1                             
+     2
+     3
+     … +27 lines (ctrl+o to expand)
+
+⏺ Errors.
+
+⏺ Bash(cat nope)
+  ⎿  Error: Exit code 1
+     cat: nope: No such file or directory
+
+⏺ Long commands.
+
+⏺ Bash(cd /tmp && python3 - <<'EOF'
+      import os…)
+  ⎿  a
+     0
+     1
+     2
+
+⏺ Parentheses.
+
+⏺ Bash(echo "(a) [b] {c}" && (cd x; ls)) || echo ")")
+  ⎿  (a) [b] {c}                  
+     	tabbed
+     line with trailing
+     … +6 lines (ctrl+o to expand)
+
+⏺ A command whose own text is long enough to wrap the header onto a second line.
+
+⏺ Bash(grep -rn "a fairly long pattern that will wrap the header" ./src ./test
+      ./docs --include=*.js --include=*.md | sort)
+  ⎿  src/a.js:1:                                                           
+       indented match
+     the quick brown fox jumps over the lazy dog and keeps on running until
+     the sentence is much wider than any terminal
+
+⏺ Stderr.
+
+⏺ Bash(make)
+  ⎿  compiling         
+  ⎿  warning: something
+
+⏺ Reading.
+
+⏺ Read(src/app.js)
+  ⎿  Read 3 lines
+
+⏺ Read(notes.txt)
+  ⎿  Read 1 line
+
+⏺ Searching.
+
+⏺ Search(pattern: "**/*.js")
+  ⎿  Found 1 file (ctrl+o to expand)
+
+⏺ Search(pattern: "console", path: "/private/tmp/obsession-demo", output_mode:
+        "content")
+  ⎿  Found 1 line (ctrl+o to expand)
+
+⏺ Web.
+
+⏺ Web Search("how to wrap text in a terminal with a very long query string that
+            will wrap")
+  ⎿  Did 1 search in 3s                                                    
+
+⏺ Fetch(https://example.com/docs/page)
+  ⎿  Received 12.1KB (200 OK)
+
+⏺ Agents.
+
+⏺ Miscellaneous.
+
+⏺ /code-review
+
+⏺ Bash(sleep 1000)
+  ⎿  Running in the background (↓ to manage)
+
+⏺ Questions and plans.
+                                                                          
+⏺ User answered Claude's questions:
+  ⎿  · Which approach should we take for the parser, given that there are 
+     several options to weigh? → Rewrite it
+     · Which formats? → A, B
+                                                                   
+⏺ Entered plan mode
+  Claude is now exploring and designing an implementation approach.
+                                                                           
+⏺ User approved Claude's plan
+  ⎿  Plan saved to: /tmp/plan.md · /plan to edit
+     The plan
+
+     1. Do one thing
+     2. Do the other thing which is described at length so that it has to 
+     wrap around the edge
+
+     make all
+
+⏺ Tasks.
+
+⏺ MCP.
+  ⎿  Updated cell c1:
+       print(1)
+
+⏺ All done.
+
+
+

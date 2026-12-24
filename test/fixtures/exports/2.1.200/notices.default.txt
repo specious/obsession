@@ -1,0 +1,54 @@
+ ▐▛███▜▌   Claude Code v2.1.200
+▝▜█████▛▘  Sonnet 5 · API Usage Billing
+  ▘▘ ▝▝    /private/tmp/obsession-demo
+
+
+❯ /clear                                                                        
+
+⏺ New session. Claude can look up "Fix the parser" if you refer to it.
+
+❯ go                                                                            
+
+  Thought for 2s (ctrl+o to expand)
+
+⏺ Bash(true)
+  ⎿  (No output)
+
+⏺ Looking.
+
+  Thought for 2s (ctrl+o to expand)
+
+⏺ Bash(false)
+  ⎿  Error: Exit code 1
+
+  Thought for 2s (ctrl+o to expand)
+
+⏺ Bash(echo three)
+  ⎿  three
+
+⏺ Done.
+  ⎿  PostToolUse:Bash says: Tip: run the reviewer before you push.
+
+✻ Cooked for 2s
+
+❯ again                                                                         
+  ⎿  You've hit your weekly limit · resets 10pm (UTC)
+
+⏺ Usage limit reached · continuing automatically at 10pm · esc to cancel
+
+⏺ Usage limit reset · Continuing automatically
+
+⏺ API Error: Your computer went to sleep mid-response. The response 
+  above may be incomplete.
+
+❯ continue                                                                      
+
+⏺ Continuing.
+
+※ recap: The goal is to test the recap line, which is long enough that it would need to be wrapped by the terminal renderer for sure.
+
+❯ back                                                                          
+
+⏺ Welcome back.
+
+✻ Cooked for 2m 10s

@@ -1,0 +1,38 @@
+
+╭─── Claude Code v2.0.76 ──────────────────────────────────────────────────────╮
+│                                    │ Tips for getting started                │
+│            Welcome back!           │ Ask Claude to create a new app or clon… │
+│                                    │ ─────────────────────────────────────── │
+│             * ▐▛███▜▌ *            │ Recent activity                         │
+│            * ▝▜█████▛▘ *           │ No recent activity                      │
+│             *  ▘▘ ▝▝  *            │                                         │
+│                                    │                                         │
+│   Sonnet 4.5 · API Usage Billing   │                                         │
+│    /private/tmp/obsession-demo     │                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+  /model to try Opus 4.5
+
+> again 
+  ⎿  You've hit your weekly limit · resets 10pm (UTC)
+
+⏺ Usage limit reached · continuing automatically at 10pm · esc to cancel
+
+⏺ Usage limit reset · Continuing automatically
+  ⎿ API Error: Your computer went to sleep mid-response. The response above may 
+    be incomplete.
+
+
+> continue 
+
+⏺ Continuing.
+
+⏺ The goal is to test the recap line, which is long enough that it would
+   need to be wrapped by the terminal renderer for sure.
+
+> back 
+
+⏺ Welcome back.
+
+
+

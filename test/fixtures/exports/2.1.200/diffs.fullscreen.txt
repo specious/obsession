@@ -1,0 +1,73 @@
+ ▐▛███▜▌   Claude Code v2.1.200
+▝▜█████▛▘  Sonnet 5 · API Usage Billing
+  ▘▘ ▝▝    /private/tmp/obsession-demo
+
+
+❯ write and edit some files                                                     
+
+⏺ A new file.
+
+⏺ Write(src/new.js)
+  ⎿  Wrote 27 lines to src/new.js
+       1 // header
+       2 function f() {
+       3     return 'a long string literal that certainly goes past the e
+         ighty column width of the export ok'
+       4 }
+       6   const tab = 1
+       7 const unicode = 'café — 漢字 🎉'
+       8 // line 0
+       9 // line 1
+      10 // line 2
+     … +18 lines (ctrl+o to expand)
+
+⏺ A short file.
+
+⏺ Write(a.txt)
+  ⎿  Wrote 3 lines to a.txt
+      1 one
+      2 two
+      3 three
+
+⏺ An overwrite.
+
+⏺ Write(src/old.js)
+  ⎿  Added 1 line, removed 1 line
+      1 -old line                                                        
+      1 +new line                                                        
+      2  same
+
+⏺ Edits.
+
+⏺ Update(src/app.js)
+  ⎿  Added 3 lines, removed 2 lines
+      1  const a = 1
+      2  
+      3 -console.log(a)                                                  
+      3 +console.log(a + 1) // a very long comment that needs to wrap bec
+        +ause it is too long for the export width                        
+      4 +-dash leading content                                           
+      5  --flag context line
+      6  tabbed context
+      7  
+     ...
+      101  x
+      101 -y                                                             
+      102 +z                                                             
+
+⏺ Update(README.md)
+  ⎿  Added 1 line, removed 1 line
+       98  - item
+       99 -- old - item                                                  
+       99 +- new - item                                                  
+      100  123 not a line number
+      101  + plus context
+      102  the quick brown fox jumps over the lazy dog and keeps on runni
+           ng until the sentence is much wider than any terminal
+
+⏺ Update(a)
+  ⎿  Error editing file
+
+⏺ Done.
+
+✻ Cooked for 1m 5s

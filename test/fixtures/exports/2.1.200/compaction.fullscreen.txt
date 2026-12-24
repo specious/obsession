@@ -1,0 +1,14 @@
+ ▐▛███▜▌   Claude Code v2.1.200
+▝▜█████▛▘  Sonnet 5 · API Usage Billing
+  ▘▘ ▝▝    /private/tmp/obsession-demo
+
+
+❯ /compact                                                                      
+  ⎿  Compacted
+  ⎿  Read 
+     a/rather/deeply/nested/directory/with/a/very/long/name/indeed/README.md (74
+     lines)
+
+❯ carry on                                                                      
+
+⏺ Carrying on.

@@ -1,0 +1,42 @@
+ ▐▛███▛█   Claude Code v2.1.275
+▝▜██████▀  claude-sonnet-5-5 · API Usage Billing
+  ▝▝ ▝▝    /private/tmp/obsession-demo
+
+
+❯ do a lot of quiet things                                                      
+
+  Searched for 1 pattern, read 1 file, listed 1 directory, ran 1 shell command (ctrl+o to expand)
+
+⏺ Committing:
+
+  Committed abc1234 (ctrl+o to expand)
+
+⏺ Pushing:
+
+  Pushed to main (ctrl+o to expand)
+
+⏺ Rebasing:
+
+  Rebased onto origin/main (ctrl+o to expand)
+
+⏺ A pull request:
+
+  Created PR #12 (ctrl+o to expand)
+
+⏺ All at once:
+
+  Committed abc1234, pushed to main, read 1 file (ctrl+o to expand)
+
+⏺ Servers:
+
+⏺ Memory:
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Done.
+
+✻ Cooked for 1m 5s · done Thursday, Jan 1 at 5:01 PM
+
+⏺ Session model claude-sonnet-5-5 could not be restored (not a model 
+  this version of Claude Code recognizes) — using the default model 
+  instead.

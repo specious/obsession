@@ -1,0 +1,85 @@
+
+╭─── Claude Code v2.0.76 ──────────────────────────────────────────────────────╮
+│                                    │ Tips for getting started                │
+│            Welcome back!           │ Ask Claude to create a new app or clon… │
+│                                    │ ─────────────────────────────────────── │
+│             * ▐▛███▜▌ *            │ Recent activity                         │
+│            * ▝▜█████▛▘ *           │ No recent activity                      │
+│             *  ▘▘ ▝▝  *            │                                         │
+│                                    │                                         │
+│   Sonnet 4.5 · API Usage Billing   │                                         │
+│    /private/tmp/obsession-demo     │                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+  /model to try Opus 4.5
+
+> write and edit some files 
+
+⏺ A new file.
+
+⏺ Write(src/new.js)
+  ⎿  Wrote 27 lines to src/new.js                                          
+     // header
+     function f() {
+         return 'a long string literal that certainly goes past the eighty 
+     column width of the export ok'
+     }
+       const tab = 1
+     const unicode = 'café — 漢字 🎉'
+     // line 0
+     // line 1
+     // line 2
+     … +17 lines (ctrl+o to expand)
+
+⏺ A short file.
+
+⏺ Write(a.txt)
+  ⎿  Wrote 4 lines to a.txt
+     one
+     two
+     three
+
+⏺ An overwrite.
+
+⏺ Write(src/old.js)
+  ⎿  Added 1 line, removed 1 line                                        
+      1 -old line                                                        
+      1 +new line                                                        
+      2  same                                                            
+
+⏺ Edits.
+
+⏺ Update(src/app.js)
+  ⎿  Added 3 lines, removed 2 lines                                        
+      1  const a = 1                                                     
+      2                                                                  
+      3 -console.log(a)                                                  
+      3 +console.log(a + 1) // a very long comment that needs to wrap    
+        +because it is too long for the export width                     
+      4 +-dash leading content                                           
+      5  --flag context line                                             
+      6  	tabbed context                                                 
+
+      7                                                                  
+     ...
+      100  x                                                             
+      101 -y                                                             
+      101 +z                                                             
+
+⏺ Update(README.md)
+  ⎿  Added 1 line, removed 1 line                                        
+       98  - item                                                        
+       99 -- old - item                                                  
+       99 +- new - item                                                  
+      100  123 not a line number                                         
+      101  + plus context                                                
+      102  the quick brown fox jumps over the lazy dog and keeps on      
+           running until the sentence is much wider than any terminal    
+
+⏺ Update(a)
+  ⎿  Error editing file
+
+⏺ Done.
+
+
+

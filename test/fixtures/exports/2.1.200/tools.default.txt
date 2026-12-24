@@ -1,0 +1,126 @@
+ ▐▛███▜▌   Claude Code v2.1.200
+▝▜█████▛▘  Sonnet 5 · API Usage Billing
+  ▘▘ ▝▝    /private/tmp/obsession-demo
+
+
+❯ use every tool                                                                
+
+⏺ First I'll look around.
+
+  Listed 1 directory (ctrl+o to expand)
+
+⏺ Bash(echo one)
+  ⎿  one
+
+⏺ Bash(true)
+  ⎿  (No output)
+
+⏺ Then more.
+
+⏺ Bash(seq 30)
+  ⎿  1
+     2
+     3
+     … +27 lines (ctrl+o to expand)
+
+⏺ Errors.
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Long commands.
+
+⏺ Bash(cd /tmp && python3 - <<'EOF'
+      import os…)
+  ⎿  a
+     0
+     1
+     2
+
+⏺ Parentheses.
+
+⏺ Bash(echo "(a) [b] {c}" && (cd x; ls)) || echo ")")
+  ⎿  (a) [b] {c}
+        tabbed
+     line with trailing
+     … +6 lines (ctrl+o to expand)
+
+⏺ A command whose own text is long enough to wrap the header onto a second line.
+
+  Searched for 1 pattern (ctrl+o to expand)
+
+⏺ Stderr.
+
+⏺ Bash(make)
+  ⎿  compiling
+  ⎿  warning: something
+
+⏺ Reading.
+
+  Read 2 files (ctrl+o to expand)
+
+⏺ Searching.
+
+  Searched for 2 patterns (ctrl+o to expand)
+
+⏺ Web.
+
+⏺ Web Search("how to wrap text in a terminal with a very long query string that
+            will wrap")
+  ⎿  Did 1 search in 3s
+
+⏺ Fetch(https://example.com/docs/page)
+  ⎿  Received 12.1KB (200 OK)
+
+⏺ Agents.
+
+⏺ Agent(Read the docs carefully)
+
+⏺ Explore(Background job)
+  ⎿  Backgrounded agent (↓ to manage · ctrl+o to expand)
+  ⎿  sent
+
+⏺ Miscellaneous.
+⏺ Skill(code-review)
+  ⎿  Successfully loaded skill
+
+⏺ Stop Task
+  ⎿  tail -f log · stopped
+
+⏺ Bash(sleep 1000)
+  ⎿  Running in the background (↓ to manage)
+
+⏺ Questions and plans.
+
+⏺ Entered plan mode
+  Claude is now exploring and designing an implementation approach.
+
+⏺ User approved Claude's plan
+  ⎿  Plan saved to: /tmp/plan.md · /plan to edit
+     The plan
+
+     1. Do one thing
+     2. Do the other thing which is described at length so that it has to wrap
+     around the edge
+
+     make all
+  ⎿  Error: The user doesn't want to proceed with this tool use. To tell you how
+     to proceed, the user said:
+     change step two
+
+⏺ Tasks.
+
+⏺ MCP.
+
+⏺ All done.
+✻ Cooked for 1m 5s
+
+⏺ Background agent "Background job" was running when the previous Claude Code
+process exited and did not complete. Its in-process state was lost. Check its
+worktree/output for partial work before assuming the task landed.
+
+⏺ No completion record was found for this background shell command from the
+previous session. It may have been stopped (via the UI, Monitor timeout, or
+agent teardown — these leave no transcript marker), or it may have been running
+when the previous Claude Code process exited. Check the output file for partial
+results before assuming it completed.
+  ⎿  Interrupted · What should Claude do instead?

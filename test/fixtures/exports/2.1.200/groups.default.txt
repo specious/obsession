@@ -1,0 +1,53 @@
+ ▐▛███▜▌   Claude Code v2.1.200
+▝▜█████▛▘  Sonnet 5 · API Usage Billing
+  ▘▘ ▝▝    /private/tmp/obsession-demo
+
+
+❯ do a lot of quiet things                                                      
+
+  Searched for 1 pattern, read 1 file, listed 1 directory (ctrl+o to expand)
+
+⏺ Bash(echo hi)
+  ⎿  hi
+
+⏺ Committing:
+
+⏺ Bash(git commit -am "Fix it")
+  ⎿  [main abc1234] Fix it
+      1 file changed, 1 insertion(+)
+
+⏺ Pushing:
+
+⏺ Bash(git push)
+  ⎿  To github.com:x/y.git
+        1111111..abc1234  main -> main
+
+⏺ Rebasing:
+
+⏺ Bash(git rebase origin/main)
+  ⎿  Successfully rebased and updated refs/heads/main.
+
+⏺ A pull request:
+
+⏺ Bash(gh pr create --fill)
+  ⎿  https://github.com/x/y/pull/12
+
+⏺ All at once:
+
+⏺ Bash(git commit -am two && git push)
+  ⎿  [main abc1234] two
+      1 file changed
+     To github.com:x/y.git
+        abc1234..def5678  main -> main
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Servers:
+
+⏺ Memory:
+
+  Read 1 file (ctrl+o to expand)
+
+⏺ Done.
+
+✻ Cooked for 1m 5s

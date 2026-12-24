@@ -1,0 +1,70 @@
+
+╭─── Claude Code v2.0.76 ──────────────────────────────────────────────────────╮
+│                                    │ Tips for getting started                │
+│            Welcome back!           │ Ask Claude to create a new app or clon… │
+│                                    │ ─────────────────────────────────────── │
+│             * ▐▛███▜▌ *            │ Recent activity                         │
+│            * ▝▜█████▛▘ *           │ No recent activity                      │
+│             *  ▘▘ ▝▝  *            │                                         │
+│                                    │                                         │
+│   Sonnet 4.5 · API Usage Billing   │                                         │
+│    /private/tmp/obsession-demo     │                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+  /model to try Opus 4.5
+
+> show me every kind of markdown 
+
+⏺ Heading one
+
+  Heading two with a really long title that will definitely need to wrap around the eighty column limit of the export
+
+  Heading three
+
+  A paragraph with bold, italic, inline code, a https://example.com/very/long/path/that/goes/on and more. This paragraph is long enough that it must be wrapped by the renderer at some column width.
+  A second source line in the same paragraph.
+  Short line.
+  Another short line.
+
+  Options:
+  - bullet one that is also very long so that we can see how the hanging indent behaves for wrapped bullet items
+  - bullet two
+    - nested bullet that is long enough to wrap, demonstrating the hanging indent of a nested list item
+        - third level
+  - --flag is not a new list, and neither is -shm
+
+  1. first
+  2. second item that is long enough to wrap around so the hanging indent of ordered list items is visible too
+  3. third
+
+  A blockquote line that is long enough to wrap so we see the quote bar on continuation lines in the export.
+  Second quote line.
+
+  def hello(name):
+      # a comment line that is very long, longer than eighty characters, so that we can see code wrapping
+      return f"hi {name}"
+
+  print(hello("x"))
+
+  ```js
+  nested
+  ```
+
+  ---
+  | Name  |                                Description                                 | Count |
+  |-------|----------------------------------------------------------------------------|-------|
+  | alpha | A fairly long description cell that needs wrapping within the table column |     1 |
+  | beta  |                                   short                                    | 12345 |
+
+  | Column one                  | Column two                        | Column three                | Column four            | Column five | Column six      |
+  |-----------------------------|-----------------------------------|-----------------------------|------------------------|-------------|-----------------|
+  | a very long cell value here | another very long cell value here | more long text in this cell | and yet more long text | also long   | final long cell |
+
+  supercalifragilisticexpialidocioussupercalifragilisticexpialidocioussupercalifragilisticexpialidocious and https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+  Emoji 🎉 and CJK 漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字漢字.
+
+  A sentence that ends exactly where the wrap falls, to make sure a space moved to the next line is not kept as indentation: the quick brown fox jumps over the lazy dog and keeps on running until the sentence is much wider than any terminal.
+
+
+

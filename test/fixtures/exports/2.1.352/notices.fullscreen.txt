@@ -1,0 +1,52 @@
+ ▐▛███▛█   Claude Code v2.1.352
+▝▜██████▀  Sonnet 5.5 · API Usage Billing
+ ▝▝   ▝▝   /private/tmp/obsession-demo
+
+
+❯ /clear                                                                        
+
+∷ New session. Claude can look up "Fix the parser" if you refer to it.
+
+❯ go                                                                            
+
+⏺ Checking the foo.bar module before answering, because it matters a lot and
+  this note is long enough that it has to wrap. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Looking.
+
+⏺ A short note. · summary
+
+  Ran 1 shell command · 1 failed (ctrl+o to expand)
+
+⏺ §5.9 comes first. · summary
+
+  Ran 1 shell command (ctrl+o to expand)
+
+⏺ Done.
+  ⎿  PostToolUse:Bash says: Tip: run the reviewer before you push.
+
+✻ Cooked for 2s · done Thursday, Jan 1 at 5:00 PM
+
+❯ again                                                                         
+  ⎿  You've hit your weekly limit · resets 10pm (UTC)
+
+∷ Usage limit reached · continuing automatically at 10pm · esc to cancel
+
+∷ Usage limit reset · Continuing automatically
+
+∷ API Error: Your computer went to sleep mid-response. The response 
+  above may be incomplete.
+
+❯ continue                                                                      
+
+⏺ Continuing.
+
+※ recap: The goal is to test the recap line, which is long enough that it would need to be wrapped by the terminal renderer for sure.
+
+❯ back                                                                          
+
+⏺ Welcome back.
+
+✻ Cooked for 2m 10s · done Thursday, Jan 1 at 5:00 PM

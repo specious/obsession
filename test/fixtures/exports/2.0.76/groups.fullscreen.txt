@@ -1,0 +1,77 @@
+
+╭─── Claude Code v2.0.76 ──────────────────────────────────────────────────────╮
+│                                    │ Tips for getting started                │
+│            Welcome back!           │ Ask Claude to create a new app or clon… │
+│                                    │ ─────────────────────────────────────── │
+│             * ▐▛███▜▌ *            │ Recent activity                         │
+│            * ▝▜█████▛▘ *           │ No recent activity                      │
+│             *  ▘▘ ▝▝  *            │                                         │
+│                                    │                                         │
+│   Sonnet 4.5 · API Usage Billing   │                                         │
+│    /private/tmp/obsession-demo     │                                         │
+╰──────────────────────────────────────────────────────────────────────────────╯
+
+  /model to try Opus 4.5
+
+> do a lot of quiet things 
+
+⏺ Search(pattern: "x", path: "/private/tmp/obsession-demo")
+  ⎿  Found 0 files 
+
+⏺ Read(a.js)
+  ⎿  Read 1 line
+
+⏺ Bash(ls src)
+  ⎿  a.js
+
+⏺ Bash(echo hi)
+  ⎿  hi
+
+⏺ Committing:
+
+⏺ Bash(git commit -am "Fix it")
+  ⎿  [main abc1234] Fix it          
+      1 file changed, 1 insertion(+)
+
+⏺ Pushing:
+
+⏺ Bash(git push)
+  ⎿  To github.com:x/y.git            
+        1111111..abc1234  main -> main
+
+⏺ Rebasing:
+
+⏺ Bash(git rebase origin/main)
+  ⎿  Successfully rebased and updated refs/heads/main.
+
+⏺ A pull request:
+
+⏺ Bash(gh pr create --fill)
+  ⎿  https://github.com/x/y/pull/12
+
+⏺ All at once:
+
+⏺ Bash(git commit -am two && git push)
+  ⎿  [main abc1234] two               
+      1 file changed
+     To github.com:x/y.git
+        abc1234..def5678  main -> main
+
+⏺ Bash(cat a.js b.js)
+  ⎿  a
+     b
+
+⏺ Read(b.js)
+  ⎿  Read 1 line
+
+⏺ Servers:
+
+⏺ Memory:
+
+⏺ Read(~/.claude/projects/-private-tmp-obsession-demo/memory/MEMORY.md)
+  ⎿  Read 1 line
+
+⏺ Done.
+
+
+

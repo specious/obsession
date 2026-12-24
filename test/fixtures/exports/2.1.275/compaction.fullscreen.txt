@@ -1,0 +1,18 @@
+ ▐▛███▛█   Claude Code v2.1.275
+▝▜██████▀  claude-sonnet-5-5 · API Usage Billing
+  ▝▝ ▝▝    /private/tmp/obsession-demo
+
+
+❯ /compact                                                                      
+  ⎿  Compacted
+  ⎿  Read 
+     a/rather/deeply/nested/directory/with/a/very/long/name/indeed/README.md (74
+     lines)
+
+❯ carry on                                                                      
+
+⏺ Carrying on.
+
+⏺ Session model claude-sonnet-5-5 could not be restored (not a model 
+  this version of Claude Code recognizes) — using the default model 
+  instead.

@@ -1,0 +1,16 @@
+ ▐▛███▜▌   Claude Code v2.1.126
+▝▜█████▛▘  claude-sonnet-5-5 · API Usage Billing
+  ▘▘ ▝▝    /private/tmp/obsession-demo
+
+  Opus 4.7 xhigh is now available! · /model to switch
+
+✻ Conversation compacted (ctrl+o for history)
+
+
+❯ /compact                                                                      
+  ⎿  Compacted
+  ⎿  Read a/rather/deeply/nested/directory/with/a/very/long/name/indeed/README.md (74 lines)
+
+❯ carry on                                                                      
+
+⏺ Carrying on.

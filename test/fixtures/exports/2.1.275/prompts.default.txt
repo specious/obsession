@@ -1,0 +1,102 @@
+ ▐▛███▛█   Claude Code v2.1.275
+▝▜██████▀  claude-sonnet-5-5 · API Usage Billing
+  ▝▝ ▝▝    /private/tmp/obsession-demo
+
+
+❯ first line                                                                    
+  second line                                                                   
+                                                                                
+  after one blank                                                               
+                                                                                
+  after two blanks                                                              
+      indented four                                                             
+        tab indented                                                            
+  ⏺ looks like a bullet                                                         
+  ❯ looks like a prompt                                                         
+  ⎿  looks like a result                                                        
+  ✻ Cooked for 1s                                                               
+  ∷ looks like a notice                                                         
+    ⎿  indented result                                                          
+                                                                                
+  Ran 2 shell commands (ctrl+o to expand)                                       
+  - [ ] task                                                                    
+
+⏺ Noted.
+
+❯ xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 
+  xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx and then the quick brown fox   
+  jumps over the lazy dog and keeps on running until the sentence is much wider 
+  than any terminal                                                             
+
+⏺ Noted.
+
+❯ code in a prompt                                                              
+      indented code that is extremely long and will have to be wrapped by the   
+  terminal because it is wide                                                   
+                                                                                
+  after a blank                                                                 
+  trailing text                                                                 
+
+⏺ Noted.
+
+❯ a paragraph typed by hand that is long enough to wrap at the edge of the      
+  terminal, so that it can be joined                                            
+  then a short line                                                             
+  then another                                                                  
+
+⏺ Noted.
+
+❯ look at this [Image #1]                                                       
+  ⎿  [Image #1]
+
+⏺ A picture.
+
+❯ read @src/app.js please                                                       
+  ⎿  Read src/app.js (2 lines)
+
+⏺ Read it.
+
+! ls -la /tmp | head                                                            
+  ⎿  total 0
+     drwxr-xr-x  2 me  wheel  64 Jan  1 12:00 .
+       an indented line
+     a line that is much longer than eighty columns
+     aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa end
+
+! false && echo this command is long enough that the terminal has to wrap it    
+  onto a second line of output                                                  
+  ⎿  oops an error
+
+❯ /model                                                                        
+  ⎿  Set model to Sonnet and saved as your default for new sessions
+
+❯ /my-skill do the thing with the quick brown fox jumps over the lazy dog and   
+keeps on running until the sentence is much wider than any terminal             
+
+⏺ Ran the skill.
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ continue                                                                      
+
+⏺ Bash(sleep 100)
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ an interrupted turn is behind us                                              
+
+❯ and one more thing, typed while you were still working on the last request    
+
+⏺ Both handled.
+
+⏺ Background command "Run the very long test suite with a very long description
+that wraps" completed (exit code 0)
+
+⏺ Noted.
+
+❯ last one                                                                      
+
+✻ Cooked for 1h 2m 3s · done Thursday, Jan 1 at 5:01 PM
+
+⏺ Session model claude-sonnet-5-5 could not be restored (not a model 
+  this version of Claude Code recognizes) — using the default model 
+  instead.
